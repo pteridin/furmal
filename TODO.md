@@ -20,7 +20,7 @@
 - [x] Write design doc: `docs/superpowers/specs/2026-12-17-furmal-design.md`
 - [x] Design doc approved by Tobias (incl. `hash_version` field)
 - [x] CLAUDE.md: jj workflow, dogfooding rules
-- [ ] Implementation plan
+- [x] Implementation plan: `docs/superpowers/plans/2026-12-17-furmal-v1.md`
 
 ## Later / out of scope for v1
 
@@ -30,7 +30,15 @@
 
 ## Phase 1: Implementation
 
-- [ ] (filled in after the plan is approved)
+- [ ] Task 1: Scanning and hashing (`find_functions()`)
+- [ ] Task 2: Snapshot files and code archive
+- [ ] Task 3: Users and git blame
+- [ ] Task 4: State building (carry-over) and badge
+- [ ] Task 5: `furmal()` and `furmal_approve()`
+- [ ] Task 6: `furmal_check()` and config
+- [ ] Task 7: `furmal_prune()` and `use_furmal()`
+- [ ] Task 8: `furmal_report()` (Quarto/Typst)
+- [ ] Task 9: Dogfooding (`.furmal/` for furmal itself), CI steps, docs
 
 ## Phase 2: GitHub + CI/CD
 
