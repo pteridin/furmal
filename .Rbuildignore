@@ -1,0 +1,6 @@
+^LICENSE\.md$
+^[.]?air[.]toml$
+^CLAUDE\.md$
+^\.jj$
+^codecov\.yml$
+^\.github$
