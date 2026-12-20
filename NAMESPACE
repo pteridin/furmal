@@ -3,3 +3,5 @@
 export(furmal)
 export(furmal_approve)
 export(furmal_check)
+export(furmal_prune)
+export(use_furmal)
