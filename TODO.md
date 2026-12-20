@@ -20,17 +20,42 @@
 - [x] Write design doc: `docs/superpowers/specs/2026-12-17-furmal-design.md`
 - [x] Design doc approved by Tobias (incl. `hash_version` field)
 - [x] CLAUDE.md: jj workflow, dogfooding rules
-- [ ] Implementation plan
+- [x] Implementation plan: `docs/superpowers/plans/2026-12-17-furmal-v1.md`
 
 ## Later / out of scope for v1
 
-- GUI with git-diff-like view of changes since approval
 - Classes (S4, R6, R5)
 - Invalidating callers when a called function changes (out of scope)
 
 ## Phase 1: Implementation
 
-- [ ] (filled in after the plan is approved)
+- [x] Task 1: Scanning and hashing (`find_functions()`)
+- [x] Task 2: Snapshot files and code archive
+- [x] Task 3: Users and git blame
+- [x] Task 4: State building (carry-over) and badge
+- [x] Task 5: `furmal()` and `furmal_approve()`
+- [x] Task 6: `furmal_check()` and config
+- [x] Task 7: `furmal_prune()` and `use_furmal()`
+- [x] Task 8: `furmal_report()` (Quarto/Typst)
+- [x] Task 9: Dogfooding (`.furmal/` for furmal itself), CI steps, docs
+
+- [x] QA wizard `furmal_review()` (Shiny, Suggests): side-by-side diff
+      against the last approved version, approve / reject with note
+      (`.furmal/feedback.yaml`) / skip, jump to code in RStudio/Positron
+- [x] `furmal_review()`: list filter (all / to review / verified, default
+      all), name search, syntax highlighting with linked calls (hover info,
+      click to jump, `b` back)
+- [x] Roxygen blocks (`@noRd`) on every internal function; `furmal_review()`
+      shows each function's roxygen docs above the code
+- [x] Encoding: UTF-8 default, `Encoding` (DESCRIPTION) / `encoding`
+      (config) override, clear error on invalid bytes; `.furmal/` always
+      UTF-8 + LF (`.gitattributes`); fix code cut on multibyte lines
+- [ ] Tobias: first QA pass over furmal's own functions with
+      `furmal_review()` (also checks the RStudio jump/focus behaviour)
+
+- [x] Version 0.1.0; CI on Linux (+ R 4.1), macOS/Windows on demand; Air
+      check; prune check on PRs into main; release reports only
+- [x] Coverage 100% locally; vignette; pkgdown site (`site/`, gh-pages)
 
 ## Phase 2: GitHub + CI/CD
 
@@ -39,6 +64,10 @@
 - [ ] First green R-CMD-check run
 - [ ] Branch protection on `main` requiring `R-CMD-check`
 - [ ] `CODECOV_TOKEN` secret (by Tobias), first tagged test release
+- [ ] GitHub Pages: after the first pkgdown run, Settings > Pages > deploy
+      from branch `gh-pages` (or `usethis::use_pkgdown_github_pages()`);
+      private repos need a paid plan for Pages
+- [ ] Prune `.furmal/` before the first PR into main
 
 ## Done
 

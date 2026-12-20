@@ -4,3 +4,13 @@
 ^\.jj$
 ^codecov\.yml$
 ^\.github$
+^TODO\.md$
+^docs$
+^furmal-report-.*\.pdf$
+^\.furmal$
+^\.claude$
+^.*\.Rproj$
+^\.Rproj\.user$
+^_pkgdown\.yml$
+^site$
+^pkgdown$

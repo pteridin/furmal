@@ -1,0 +1,16 @@
+---
+title: "Function verification report"
+subtitle: "{{project}}"
+date: "{{date}}"
+format:
+  typst:
+    papersize: a4
+    margin:
+      x: 2cm
+      y: 2cm
+    fontsize: 10pt
+    toc: {{toc}}
+    section-numbering: "1."
+---
+
+{{body}}

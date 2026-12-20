@@ -1,0 +1,32 @@
+url: https://pteridin.github.io/furmal/
+
+# Built into site/, not docs/: docs/ holds local design notes.
+destination: site
+
+template:
+  bootstrap: 5
+  bslib:
+    primary: "#2ea44f"
+
+navbar:
+  structure:
+    left: [intro, reference, news]
+    right: [search, github]
+
+reference:
+  - title: Set up and record
+    contents:
+      - use_furmal
+      - furmal
+  - title: Review and approve
+    contents:
+      - furmal_review
+      - furmal_approve
+  - title: Check, report and tidy up
+    contents:
+      - furmal_check
+      - furmal_report
+      - furmal_prune
+  - title: Package
+    contents:
+      - furmal-package

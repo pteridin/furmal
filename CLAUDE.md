@@ -34,8 +34,13 @@ Tobias Heidler QA-checks.
   commit the resulting `.furmal/` changes together with the code change.
 - Never call `furmal_approve()` and never set `verified`, `verified_by` or
   `verified_at` — approval is Tobias's alone.
-- Never hand-edit or delete snapshot files in `.furmal/` and never run
-  `furmal_prune()` on this repo unless Tobias asks.
+- Never hand-edit or delete snapshot files in `.furmal/`.
+- Before opening or updating a pull request into `main`, run
+  `Rscript -e "devtools::load_all(); furmal_prune()"` (keeps the newest 2
+  snapshots) and commit the result. CI fails a PR into `main` with more than
+  2 snapshots. Don't prune at any other time unless Tobias asks.
+- furmal itself is released at CI level `"report"`: unverified functions
+  don't block a release.
 - Changing how hashes are computed invalidates every approval ever recorded,
   in this repo and for every user. Never change the hashing (token
   selection, serialisation, algorithm) without Tobias's explicit agreement.
@@ -91,7 +96,10 @@ paired source and test files.
 
 - Every exported function has roxygen2 docs with `@param`, `@returns`,
   `@export` and a runnable `@examples` block. Wrap at 80 characters.
-- Internal helpers get no roxygen docs (plain comments only if needed).
+- Every internal helper gets a roxygen block too (title, `@param`,
+  `@returns`) ending in `@noRd`, so no Rd file is generated. Use `#'`, not
+  plain `#` comments, above functions: `furmal_review()` shows these blocks
+  to the reviewer.
 
 ## Testing
 
@@ -113,16 +121,37 @@ parentheses before the final period: `* \`fun()\` now does X (#12).`
 ## CI/CD (GitHub Actions)
 
 - `.github/workflows/R-CMD-check.yaml` — runs on every pull request and every
-  push to `main` (macOS, Windows, Ubuntu devel/release/oldrel-1). The
-  aggregating `R-CMD-check` job is the required status check that blocks
-  merging into `main`. Never weaken or skip it to get a PR merged.
+  push to `main`: R CMD check on Ubuntu (R devel, release, oldrel-1 and 4.1,
+  the oldest supported R), `air format . --check`, and the furmal job (report,
+  plus "snapshots pruned" on PRs into `main`). macOS and Windows only run
+  when the workflow is started by hand with `all_os` — do that after
+  changing anything platform-specific (files, encodings, paths, IDE/browser
+  calls). The aggregating `R-CMD-check` job is the required status check
+  that blocks merging into `main`. Never weaken or skip it to get a PR
+  merged.
 - `.github/workflows/release.yaml` — runs on tags `v*`. It verifies the tag is
-  on `main` and equals `v` + the DESCRIPTION `Version`, then runs R CMD check
+  on `main` and equals `v` + the DESCRIPTION `Version`, reports the furmal
+  status (level `"report"`, never blocks), then runs R CMD check
   and covr coverage (uploaded to Codecov, which feeds the README badge), and
   finally builds the source tarball and attaches it to a GitHub release.
-- Release steps: on `main`, `usethis::use_version("minor")` (or `"patch"`/
-  `"major"`), tidy the `NEWS.md` heading, commit, then
-  `git tag v<version> && git push origin main --tags`. Afterwards
-  `usethis::use_dev_version()` to go back to a `.9000` version.
+- Release steps (`main` is protected, so the version changes through a PR):
+  1. On `dev`: `usethis::use_version("minor")` (or `"patch"`/`"major"`),
+     tidy the `NEWS.md` heading, `furmal_prune()`, commit, push, open the PR.
+  2. After it is merged: tag the merge commit on `main` and push the tag,
+     e.g. `jj git fetch`, `jj tag set v<version> -r main` (or
+     `git tag v<version> origin/main`), `git push origin v<version>`. Tags
+     are not affected by branch protection; the release workflow does the
+     rest.
+  3. Back on `dev`: `usethis::use_dev_version()` to go to a `.9000`
+     version, commit, and bring it to `main` with the next PR.
+- Branch protection on `main`: pull requests only (0 approvals), required
+  check `R-CMD-check`, applies to admins, no force pushes or deletion.
+- Codecov uploads (release workflow) don't fail the release
+  (`fail_ci_if_error: false`); a `CODECOV_TOKEN` secret is still needed for
+  uploads to work.
+- `.github/workflows/pkgdown.yaml` — builds the pkgdown site (into `site/`,
+  not `docs/`) on every PR and deploys it to the `gh-pages` branch on pushes
+  to `main` and on releases. Preview locally with
+  `Rscript -e "pkgdown::build_site()"`; never build into `docs/`.
 - Check coverage locally with `Rscript -e "covr::report()"` (or
   `covr::package_coverage()`).

@@ -1,5 +1,6 @@
 # Runs when a version tag (e.g. v0.1.0) is pushed. The tag must point to a
 # commit on main and match the Version field in DESCRIPTION. Then:
+#   - furmal check (report only)
 #   - R CMD check
 #   - test coverage with covr, uploaded to Codecov (feeds the README badge)
 #   - R CMD build, with the source tarball attached to a GitHub release
@@ -34,6 +35,19 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} does not match DESCRIPTION version ${version}."
             exit 1
           fi
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: local::.
+          needs: furmal
+
+      # Reports how many functions are verified; doesn't block the release.
+      - name: furmal check
+        run: Rscript -e 'furmal::furmal_check(level = "report")'
 
   check:
     needs: verify
@@ -89,14 +103,15 @@ jobs:
         shell: Rscript {0}
 
       # Coverage is attributed to main so the README badge (branch=main)
-      # shows the coverage of the latest release.
+      # shows the coverage of the latest release. A failed upload (Codecov
+      # down, no token yet) doesn't block the release.
       - uses: codecov/codecov-action@v5
         with:
           files: ./cobertura.xml
           plugins: noop
           disable_search: true
           override_branch: main
-          fail_ci_if_error: true
+          fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Show testthat output

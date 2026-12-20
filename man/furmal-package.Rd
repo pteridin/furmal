@@ -2,18 +2,28 @@
 % Please edit documentation in R/furmal-package.R
 \docType{package}
 \name{furmal-package}
-\alias{furmal}
 \alias{furmal-package}
-\title{furmal: What the Package Does (One Line, Title Case)}
+\title{furmal: Track Human Verification of R Functions by Code Hash}
 \description{
-What the package does (one paragraph).
+\if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
+
+Keeps a formal record that every function in an R package or project has been checked by a human, preferably by someone other than its author (four-eyes principle). Each top-level function in 'R/' is identified by a hash of its code that ignores whitespace and comments; approvals belong to that hash and are stored in plain YAML snapshots next to the code. Includes a side-by-side review wizard, a configurable check for continuous integration, a badge and a client report rendered with 'Quarto'.
+}
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/pteridin/furmal}
+  \item \url{https://pteridin.github.io/furmal/}
+  \item Report bugs at \url{https://github.com/pteridin/furmal/issues}
+}
+
 }
 \author{
-\strong{Maintainer}: Tobias Heidler
+\strong{Maintainer}: Tobias Heidler \email{git.tobias@heidler.ovh}
 
 Authors:
 \itemize{
-  \item Tobias Heidler
+  \item Tobias Heidler \email{git.tobias@heidler.ovh}
 }
 
 }
