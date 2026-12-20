@@ -144,6 +144,16 @@ review_ui <- function(path, by) {
           shiny::span(class = "fm-logo", "furmal"),
           shiny::span(class = "fm-project", basename(path))
         ),
+        shiny::div(
+          class = "fm-mode",
+          shiny::radioButtons(
+            "mode",
+            NULL,
+            choices = c("List" = "list", "Pipeline" = "pipeline"),
+            selected = "list",
+            inline = TRUE
+          )
+        ),
         shiny::uiOutput("progress", class = "fm-progress"),
         shiny::div(
           class = "fm-top-right",
@@ -180,6 +190,10 @@ review_ui <- function(path, by) {
             )
           ),
           shiny::uiOutput("queue", class = "fm-queue")
+        ),
+        shiny::div(
+          class = "fm-graph-pane",
+          shiny::uiOutput("graph", class = "fm-graph-out")
         ),
         shiny::div(
           class = "fm-detail",
@@ -258,6 +272,23 @@ review_server <- function(path, by) {
     search <- shiny::reactiveVal("")
     # Keys of the functions a call was followed from, for `b`.
     trail <- shiny::reactiveVal(character())
+    # The pipeline is read (in a separate R process) the first time the
+    # pipeline view is opened, and again on rescan.
+    reader <- getOption("furmal.pipeline_reader", pipeline_read)
+    pipeline <- shiny::reactiveVal(NULL)
+    pipeline_loaded <- FALSE
+    read_pipeline <- function() {
+      pipeline(reader(path))
+      pipeline_loaded <<- TRUE
+    }
+    unfolded <- shiny::reactiveVal(character())
+    # Id of the target shown instead of a function, or NULL.
+    sel_target <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$mode, {
+      if (identical(input$mode, "pipeline") && !pipeline_loaded) {
+        read_pipeline()
+      }
+    })
     shiny::observeEvent(input$show, show(input$show))
     shiny::observeEvent(input$search, search(input$search))
 
@@ -266,6 +297,12 @@ review_server <- function(path, by) {
       history(snapshot_history(path))
       feedback(feedback_read(path))
     }
+    rescan <- function() {
+      refresh()
+      if (pipeline_loaded) {
+        read_pipeline()
+      }
+    }
     edges <- shiny::reactive(call_edges(state()))
     chain <- shiny::reactive(chain_status(state(), edges(), feedback()))
     queue <- shiny::reactive(
@@ -273,6 +310,11 @@ review_server <- function(path, by) {
     )
     docs <- shiny::reactive(docs_read(path, state()))
     targets <- shiny::reactive(call_targets(state(), feedback(), docs()))
+    graph <- shiny::reactive({
+      pipe <- pipeline()
+      folded <- setdiff(unique(pipe$groups$group), unfolded())
+      graph_layout(furmal_graph(state(), feedback(), pipe, folded))
+    })
     keys_of <- \(q) paste(q$file, q$name)
     cur_index <- shiny::reactive({
       q <- queue()
@@ -367,7 +409,7 @@ review_server <- function(path, by) {
 
     approve <- function() {
       fn <- current()
-      if (is.null(fn)) {
+      if (is.null(fn) || !is.null(sel_target())) {
         return()
       }
       fresh <- build_state(path)
@@ -396,7 +438,7 @@ review_server <- function(path, by) {
 
     reject <- function() {
       fn <- current()
-      if (is.null(fn)) {
+      if (is.null(fn) || !is.null(sel_target())) {
         return()
       }
       shiny::showModal(shiny::modalDialog(
@@ -438,18 +480,51 @@ review_server <- function(path, by) {
 
     shiny::observeEvent(input$approve, approve())
     shiny::observeEvent(input$reject, reject())
-    shiny::observeEvent(input$next_fn, step(1))
-    shiny::observeEvent(input$prev, step(-1))
+    shiny::observeEvent(input$next_fn, {
+      sel_target(NULL)
+      step(1)
+    })
+    shiny::observeEvent(input$prev, {
+      sel_target(NULL)
+      step(-1)
+    })
     shiny::observeEvent(input$open, open_current())
-    shiny::observeEvent(input$rescan, refresh())
-    shiny::observeEvent(input$jump, select(as.integer(input$jump)))
-    shiny::observeEvent(input$goto, goto(as.character(input$goto)))
-    shiny::observeEvent(input$back, go_back())
+    shiny::observeEvent(input$rescan, rescan())
+    shiny::observeEvent(input$jump, {
+      sel_target(NULL)
+      select(as.integer(input$jump))
+    })
+    shiny::observeEvent(input$goto, {
+      sel_target(NULL)
+      goto(as.character(input$goto))
+    })
+    shiny::observeEvent(input$back, {
+      sel_target(NULL)
+      go_back()
+    })
+    shiny::observeEvent(input$target, {
+      id <- as.character(input$target)
+      if (id %in% graph()$nodes$id) {
+        sel_target(id)
+      }
+    })
+    shiny::observeEvent(input$fold, {
+      name <- sub("^grp:", "", as.character(input$fold))
+      u <- unfolded()
+      unfolded(if (name %in% u) setdiff(u, name) else c(u, name))
+      t <- sel_target()
+      if (!is.null(t) && !t %in% graph()$nodes$id) {
+        sel_target(NULL)
+      }
+    })
     shiny::observeEvent(
       input$open_line,
       open_current(as.integer(input$open_line))
     )
     shiny::observeEvent(input$key, {
+      if (input$key$key %in% c("n", "p", "b", "ArrowLeft", "ArrowRight")) {
+        sel_target(NULL)
+      }
       switch(
         input$key$key,
         a = approve(),
@@ -460,7 +535,7 @@ review_server <- function(path, by) {
         ArrowLeft = step(-1),
         b = go_back(),
         o = open_current(),
-        u = refresh()
+        u = rescan()
       )
     })
     shiny::observeEvent(current_key(), {
@@ -549,7 +624,38 @@ review_server <- function(path, by) {
       )
     })
 
+    output$graph <- shiny::renderUI({
+      if (!identical(input$mode, "pipeline")) {
+        return(NULL)
+      }
+      g <- graph()
+      selected <- sel_target() %||%
+        (if (!is.null(current_key())) paste0("fn:", current_key()))
+      shiny::HTML(paste0(
+        graph_legend(g),
+        "<div class='fm-graph-scroll'>",
+        graph_svg(g, selected, graph_tips(g, targets())),
+        "</div>"
+      ))
+    })
+
     output$detail <- shiny::renderUI({
+      t <- sel_target()
+      if (!is.null(t)) {
+        g <- graph()
+        html <- target_panel_html(g, t, pipeline(), targets())
+        grp <- g$nodes$group[g$nodes$id == t]
+        fold <- if (length(grp) == 1 && !is.na(grp)) {
+          sprintf(
+            "<a class='fm-back' href='#' onclick=\"Shiny.setInputValue('fold', '%s', {priority: 'event'}); return false;\">Fold %s</a>",
+            html_escape(grp),
+            html_escape(sub("^grp:", "", grp))
+          )
+        } else {
+          ""
+        }
+        return(shiny::HTML(paste0(fold, html)))
+      }
       fn <- current()
       if (is.null(fn) && (nzchar(trimws(search())) || show() != "todo")) {
         return(shiny::div(
@@ -899,6 +1005,12 @@ document.addEventListener('keydown', function(e) {
     document.getElementById('search').focus();
     return;
   }
+  if (e.key === 'g') {
+    e.preventDefault();
+    var other = document.querySelector('input[name=mode]:not(:checked)');
+    if (other) $(other).prop('checked', true).trigger('change');
+    return;
+  }
   var keys = ['a', 'r', 'n', 'p', 'b', 'o', 'u', 'ArrowLeft', 'ArrowRight'];
   if (keys.indexOf(e.key) === -1) return;
   e.preventDefault();
@@ -917,7 +1029,7 @@ $(document).on('keydown', '#reject_note', function(e) {
 });
 var fmTip = null;
 function fmHideTip() { if (fmTip) fmTip.style.display = 'none'; }
-$(document).on('mouseenter', '.fm-call', function() {
+$(document).on('mouseenter', '.fm-call, .fm-node[data-tip]', function() {
   if (!fmTip) {
     fmTip = document.createElement('div');
     fmTip.className = 'fm-tip';
@@ -934,14 +1046,87 @@ $(document).on('mouseenter', '.fm-call', function() {
   fmTip.style.left = Math.max(8, left) + 'px';
   fmTip.style.top = top + 'px';
 });
-$(document).on('mouseleave', '.fm-call', fmHideTip);
+$(document).on('mouseleave', '.fm-call, .fm-node', fmHideTip);
 $(document).on('click', '.fm-call', function(e) {
   e.preventDefault();
   fmHideTip();
   Shiny.setInputValue('goto', this.getAttribute('data-key'),
     {priority: 'event'});
 });
+function fmSetMode() {
+  var el = document.querySelector('input[name=mode]:checked');
+  var app = document.querySelector('.fm-app');
+  if (el && app) app.setAttribute('data-mode', el.value);
+}
+$(document).on('change', 'input[name=mode]', fmSetMode);
+$(fmSetMode);
+// Pan (drag) and zoom (wheel) of the pipeline graph; kept across re-renders.
+var fmView = {x: 0, y: 0, k: 1}, fmDrag = null, fmMoved = false;
+var fmFitted = false;
+// The first time the graph is shown, zoom out (to at most 50 %) to fit it.
+function fmFit() {
+  var pane = document.querySelector('.fm-graph-scroll');
+  var svg = pane && pane.querySelector('svg');
+  if (fmFitted || !svg || pane.clientWidth === 0) return;
+  fmFitted = true;
+  var w = svg.width.baseVal.value, h = svg.height.baseVal.value;
+  var k = Math.min(1, pane.clientWidth / w, pane.clientHeight / h);
+  fmView = {x: 0, y: 0, k: Math.max(0.5, k)};
+}
+function fmApplyView() {
+  fmFit();
+  var vp = document.querySelector('.fm-graph .fm-viewport');
+  if (vp) vp.setAttribute('transform',
+    'translate(' + fmView.x + ' ' + fmView.y + ') scale(' + fmView.k + ')');
+}
+$(document).on('wheel', '.fm-graph-scroll', function(e) {
+  var ev = e.originalEvent, svg = this.querySelector('svg');
+  if (!svg) return;
+  e.preventDefault();
+  var r = svg.getBoundingClientRect();
+  var px = ev.clientX - r.left, py = ev.clientY - r.top;
+  var k = Math.min(3, Math.max(0.2, fmView.k * Math.exp(-ev.deltaY / 400)));
+  fmView.x = px - (px - fmView.x) * k / fmView.k;
+  fmView.y = py - (py - fmView.y) * k / fmView.k;
+  fmView.k = k;
+  fmApplyView();
+});
+$(document).on('mousedown', '.fm-graph-scroll', function(e) {
+  fmDrag = {x: e.clientX - fmView.x, y: e.clientY - fmView.y,
+    sx: e.clientX, sy: e.clientY};
+  fmMoved = false;
+});
+$(document).on('mousemove', function(e) {
+  if (!fmDrag) return;
+  if (Math.abs(e.clientX - fmDrag.sx) + Math.abs(e.clientY - fmDrag.sy) > 3) {
+    fmMoved = true;
+    fmHideTip();
+  }
+  fmView.x = e.clientX - fmDrag.x;
+  fmView.y = e.clientY - fmDrag.y;
+  fmApplyView();
+});
+$(document).on('mouseup', function() { fmDrag = null; });
+$(document).on('dblclick', '.fm-graph-scroll', function() {
+  fmView = {x: 0, y: 0, k: 1};
+  fmApplyView();
+});
+$(document).on('click', '.fm-node', function(e) {
+  e.preventDefault();
+  if (fmMoved) return;
+  fmHideTip();
+  var id = this.getAttribute('data-id');
+  if (id.indexOf('fn:') === 0) {
+    Shiny.setInputValue('goto', this.getAttribute('data-key'),
+      {priority: 'event'});
+  } else if (id.indexOf('grp:') === 0) {
+    Shiny.setInputValue('fold', id, {priority: 'event'});
+  } else if (id.indexOf('tar:') === 0) {
+    Shiny.setInputValue('target', id, {priority: 'event'});
+  }
+});
 $(document).on('shiny:value', function(e) {
+  if (e.name === 'graph') { fmHideTip(); setTimeout(fmApplyView, 0); }
   if (e.name === 'detail') fmHideTip();
   if (e.name === 'queue') {
     setTimeout(function() {
@@ -1152,4 +1337,107 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
   font-style: italic; }
 #shiny-notification-panel { top: 44px; bottom: auto; right: 8px; }
 .modal-content { background: var(--fm-panel); color: var(--fm-text); }
+.fm-mode .form-group { margin: 0; }
+.fm-mode .shiny-options-group { display: flex; }
+.fm-mode .radio-inline { margin: 0; padding: 0; font-size: 12.5px; }
+.fm-mode .radio-inline input { position: absolute; opacity: 0; }
+.fm-mode .radio-inline span { display: block; padding: 2px 12px;
+  border: 1px solid var(--fm-border); margin-left: -1px;
+  color: var(--fm-muted); cursor: pointer; }
+.fm-mode .radio-inline:first-child span { border-radius: 6px 0 0 6px;
+  margin-left: 0; }
+.fm-mode .radio-inline:last-child span { border-radius: 0 6px 6px 0; }
+.fm-mode .radio-inline input:checked + span { background: var(--fm-accent);
+  border-color: var(--fm-accent); color: #fff; }
+.fm-mode .radio-inline input:focus-visible + span {
+  outline: 2px solid var(--fm-accent); outline-offset: 1px; }
+.fm-graph-pane { display: none; }
+.fm-app[data-mode=pipeline] .fm-side { display: none; }
+.fm-app[data-mode=pipeline] .fm-graph-pane { display: flex;
+  flex: 1 1 55%; min-width: 0; border-right: 1px solid var(--fm-border);
+  background: var(--fm-panel); }
+.fm-app[data-mode=pipeline] .fm-detail { flex: 1 1 45%; }
+.fm-graph-out { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.fm-legend { padding: 8px 14px; font-size: 12.5px; color: var(--fm-muted);
+  border-bottom: 1px solid var(--fm-border); }
+.fm-lg i { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 5px; background: var(--fm-muted); }
+.fm-lg.fm-st-validated i { background: var(--fm-ok); }
+.fm-lg.fm-st-waiting i { background: transparent;
+  box-shadow: inset 0 0 0 2px var(--fm-ok); }
+.fm-lg.fm-st-ready i { background: var(--fm-orange); }
+.fm-lg.fm-st-blocked i { background: transparent;
+  box-shadow: inset 0 0 0 2px var(--fm-orange); }
+.fm-lg.fm-st-rejected i { background: var(--fm-bad); }
+.fm-notice { margin: 8px 14px 0; padding: 6px 10px; border-radius: 6px;
+  border: 1px solid var(--fm-todo); font-size: 12.5px; }
+.fm-graph-scroll { flex: 1; overflow: hidden; cursor: grab;
+  min-height: 0; }
+.fm-graph-scroll:active { cursor: grabbing; }
+.fm-graph { display: block; user-select: none; }
+.fm-edge { fill: none; stroke: var(--fm-border); stroke-width: 1.6; }
+.fm-edge-todo { stroke: var(--fm-orange); stroke-opacity: .55; }
+.fm-node { cursor: pointer; }
+.fm-node-box, .fm-node-stack { fill: var(--fm-panel); stroke: var(--fm-border);
+  stroke-width: 1.5; }
+.fm-kind-target .fm-node-box, .fm-kind-group .fm-node-box,
+.fm-kind-group .fm-node-stack { rx: 16px; }
+.fm-node-dot { fill: var(--fm-muted); }
+.fm-node-label { font: 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  fill: var(--fm-text); }
+.fm-node-fn { fill: var(--fm-muted); font-style: italic; }
+.fm-node:hover .fm-node-box { stroke-width: 2.5; }
+.fm-st-validated .fm-node-box { stroke: var(--fm-ok);
+  fill: color-mix(in srgb, var(--fm-ok) 10%, var(--fm-panel)); }
+.fm-st-validated .fm-node-dot { fill: var(--fm-ok); }
+.fm-st-waiting .fm-node-box { stroke: var(--fm-ok); stroke-dasharray: 5 3; }
+.fm-st-waiting .fm-node-dot { fill: var(--fm-panel); stroke: var(--fm-ok);
+  stroke-width: 2; }
+.fm-st-ready .fm-node-box, .fm-st-pending .fm-node-box {
+  stroke: var(--fm-orange); stroke-width: 2.2; }
+.fm-st-ready .fm-node-box {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--fm-orange) 55%, transparent)); }
+.fm-st-ready .fm-node-dot, .fm-st-pending .fm-node-dot { fill: var(--fm-orange); }
+.fm-st-blocked .fm-node-box { stroke: var(--fm-orange); stroke-opacity: .5;
+  stroke-dasharray: 5 3; }
+.fm-st-blocked .fm-node-dot { fill: var(--fm-panel); stroke: var(--fm-orange);
+  stroke-width: 2; }
+.fm-st-blocked .fm-node-label { fill: var(--fm-muted); }
+.fm-st-rejected .fm-node-box { stroke: var(--fm-bad);
+  fill: color-mix(in srgb, var(--fm-bad) 10%, var(--fm-panel)); }
+.fm-st-rejected .fm-node-dot { fill: var(--fm-bad); }
+.fm-st-unrecorded .fm-node-box, .fm-st-none .fm-node-box {
+  stroke-dasharray: 3 3; }
+.fm-sel .fm-node-box { stroke: var(--fm-accent); stroke-width: 3;
+  stroke-dasharray: none; }
+.fm-dim { opacity: .38; }
+.fm-chain { margin-left: 2px; font-size: 10px; line-height: 1;
+  white-space: nowrap; }
+.fm-chain-ready::after { content: 'ready'; color: var(--fm-orange);
+  border: 1px solid currentColor; border-radius: 6px; padding: 0 4px; }
+.fm-chain-blocked::after { content: 'waits'; color: var(--fm-muted); }
+.fm-chain-waiting::after { content: 'waits'; color: var(--fm-ok); }
+.fm-chain-note { border-color: var(--fm-orange); }
+.fm-target h2 { margin: 0 0 6px; font-size: 20px; }
+.fm-target h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--fm-muted); margin: 16px 0 6px; }
+.fm-target ul { padding-left: 18px; margin: 0; }
+.fm-target-kind { font-size: 12px; color: var(--fm-muted); font-weight: 400; }
+.fm-target-cmd { border: 1px solid var(--fm-border); border-radius: 6px;
+  padding: 8px 10px; background: var(--fm-panel);
+  font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fm-pill { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 2px 12px; border-radius: 14px; border: 2px solid var(--fm-border); }
+.fm-pill i { display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  margin-right: 8px; background: var(--fm-muted); }
+.fm-pill.fm-st-validated { border-color: var(--fm-ok); }
+.fm-pill.fm-st-validated i { background: var(--fm-ok); }
+.fm-pill.fm-st-pending { border-color: var(--fm-orange); }
+.fm-pill.fm-st-pending i { background: var(--fm-orange); }
+.fm-pill.fm-st-rejected { border-color: var(--fm-bad); }
+.fm-pill.fm-st-rejected i { background: var(--fm-bad); }
+.fm-pill.fm-st-unrecorded, .fm-pill.fm-st-none { border-style: dashed; }
+.fm-unrec { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--fm-muted); }
+.fm-muted { color: var(--fm-muted); }
 "

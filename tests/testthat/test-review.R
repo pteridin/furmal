@@ -473,3 +473,131 @@ test_that("approving a callee validates its waiting caller", {
     expect_equal(chain()$chain[chain()$key == "R/a.R f"], "validated")
   })
 })
+
+pipeline_project <- function(env = parent.frame()) {
+  p <- local_project(
+    list(
+      "R/m.R" = c(
+        "helper <- function(x) x",
+        "clean_data <- function(d) helper(d)",
+        "fit_model <- function(d, method) d"
+      )
+    ),
+    env = env
+  )
+  suppressMessages(furmal(p, implementer = "Claude"))
+  p
+}
+
+local_reader <- function(pipe, env = parent.frame()) {
+  calls <- new.env()
+  calls$n <- 0
+  withr::local_options(
+    furmal.pipeline_reader = function(path) {
+      calls$n <- calls$n + 1
+      pipe
+    },
+    furmal.open_file = function(file, line) NULL,
+    .local_envir = env
+  )
+  calls
+}
+
+test_that("pipeline mode renders the graph and legend", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  calls <- local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "list")
+    expect_equal(calls$n, 0)
+    session$setInputs(mode = "pipeline")
+    html <- output$graph$html
+    expect_match(html, "fm-graph", fixed = TRUE)
+    expect_match(html, "targets 0/6 validated", fixed = TRUE)
+    expect_match(html, "data-id='grp:model'", fixed = TRUE)
+    expect_match(html, "fm-sel", fixed = TRUE)
+    expect_equal(calls$n, 1)
+    session$setInputs(mode = "list")
+    session$setInputs(mode = "pipeline")
+    expect_equal(calls$n, 1)
+  })
+})
+
+test_that("the graph gives targets a tooltip", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    expect_match(
+      output$graph$html,
+      "data-id='tar:raw' data-tip='&lt;b&gt;raw&lt;/b&gt;",
+      fixed = TRUE
+    )
+  })
+})
+
+test_that("clicking a target shows its lineage and pauses approving", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    session$setInputs(target = "tar:cleaned")
+    expect_match(output$detail$html, "clean_data()", fixed = TRUE)
+    expect_match(output$detail$html, "Built from", fixed = TRUE)
+    session$setInputs(approve = 1)
+    expect_false(any(build_state(p)$verified))
+    session$setInputs(goto = "R/m.R helper")
+    expect_match(output$detail$html, "helper()", fixed = TRUE)
+    expect_no_match(output$detail$html, "Built from", fixed = TRUE)
+  })
+})
+
+test_that("clicking a group unfolds and folds it", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    session$setInputs(fold = "grp:model")
+    expect_match(output$graph$html, "data-id='tar:model_lm'", fixed = TRUE)
+    session$setInputs(target = "tar:model_lm")
+    expect_match(output$detail$html, "Fold model", fixed = TRUE)
+    session$setInputs(fold = "grp:model")
+    expect_no_match(output$graph$html, "data-id='tar:model_lm'", fixed = TRUE)
+  })
+})
+
+test_that("pipeline mode shows why the pipeline could not be read", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(empty_pipeline("boom"))
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    expect_match(output$graph$html, "boom", fixed = TRUE)
+    expect_match(output$graph$html, "fn:R/m.R helper", fixed = TRUE)
+  })
+})
+
+test_that("rescanning reads the pipeline again", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  calls <- local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "list", rescan = 1)
+    expect_equal(calls$n, 0)
+    session$setInputs(mode = "pipeline")
+    session$setInputs(key = list(key = "u"))
+    expect_equal(calls$n, 2)
+    session$setInputs(approve = 1)
+    expect_equal(calls$n, 2)
+  })
+})
+
+test_that("the UI has the pipeline toggle", {
+  skip_if_not_installed("shiny")
+  ui <- as.character(review_ui("/tmp/project", "Tobias"))
+  expect_match(ui, "Pipeline", fixed = TRUE)
+  expect_match(ui, "fm-graph-pane", fixed = TRUE)
+})

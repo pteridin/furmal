@@ -291,3 +291,12 @@ test_that("graph_layout handles an empty graph", {
   expect_equal(nrow(g$nodes), 0)
   expect_equal(g$width, 24 * 2 + 180)
 })
+
+test_that("graph_layout places nodes next to their first use", {
+  g <- graph_layout(bare_graph(
+    c("a", "b", "c", "d", "s"),
+    from = c("a", "b", "c", "s"),
+    to = c("b", "c", "d", "d")
+  ))
+  expect_equal(g$nodes$layer, c(0L, 1L, 2L, 3L, 2L))
+})

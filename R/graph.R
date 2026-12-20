@@ -601,8 +601,8 @@ graph_dims <- list(col_w = 250, row_h = 46, pad = 24, node_w = 180, node_h = 32)
 #' Lay out a graph left to right
 #'
 #' Columns ("layers") follow the data flow: a node's layer is the longest
-#' path to it from a node with nothing upstream; nodes on a cycle share a
-#' layer. Within a layer, nodes start in review order and are then moved
+#' path to it from a node with nothing upstream, then nodes move right to
+#' just before their first use; nodes on a cycle share a layer. Within a layer, nodes start in review order and are then moved
 #' towards their neighbours (barycenter sweeps) to reduce crossing edges.
 #'
 #' @param graph A graph with `nodes` (column `id`) and `edges`.
@@ -624,6 +624,14 @@ graph_layout <- function(graph, sweeps = 4L) {
   for (k in topo$order) {
     up <- from[ok & to == k]
     clayer[[k]] <- if (length(up) > 0) max(clayer[up]) + 1L else 0L
+  }
+  # Then move nodes right, next to their first use, so that sources (raw
+  # data, helpers used late) don't stretch edges across the whole graph.
+  for (k in rev(topo$order)) {
+    down <- to[ok & from == k]
+    if (length(down) > 0) {
+      clayer[[k]] <- min(clayer[down]) - 1L
+    }
   }
   layer <- clayer[comp]
   start <- integer(length(ids))
