@@ -18,8 +18,9 @@ already exists.}
 }
 \description{
 Creates \code{.furmal/config.yaml} (if it does not exist yet), adds \code{.furmal}
-to \code{.Rbuildignore} in packages, records the first snapshot with \code{\link[=furmal]{furmal()}}
-and prints the Markdown for the README badge.
+to \code{.Rbuildignore} in packages, keeps \verb{.furmal/} files at LF line endings
+in git (\code{.gitattributes}), records the first snapshot with \code{\link[=furmal]{furmal()}} and
+prints the Markdown for the README badge.
 }
 \examples{
 project <- file.path(tempdir(), "furmal-use-example")

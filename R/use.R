@@ -1,8 +1,9 @@
 #' Set up furmal in a project
 #'
 #' Creates `.furmal/config.yaml` (if it does not exist yet), adds `.furmal`
-#' to `.Rbuildignore` in packages, records the first snapshot with [furmal()]
-#' and prints the Markdown for the README badge.
+#' to `.Rbuildignore` in packages, keeps `.furmal/` files at LF line endings
+#' in git (`.gitattributes`), records the first snapshot with [furmal()] and
+#' prints the Markdown for the README badge.
 #'
 #' @param path Path to the project root (the folder that contains `R/`).
 #' @param ci_level CI strictness written to the config: `"report"`,
@@ -27,7 +28,7 @@ use_furmal <- function(path = here::here(), ci_level = "report") {
   dir.create(furmal_dir(path), showWarnings = FALSE)
   config <- file.path(furmal_dir(path), "config.yaml")
   if (!file.exists(config)) {
-    yaml::write_yaml(list(ci_level = ci_level), config)
+    write_yaml_utf8(list(ci_level = ci_level), config)
     cli::cli_inform(c("v" = "Wrote {.file .furmal/config.yaml}."))
   }
 
@@ -41,6 +42,16 @@ use_furmal <- function(path = here::here(), ci_level = "report") {
         "v" = "Added {.code {entry}} to {.file .Rbuildignore}."
       ))
     }
+  }
+
+  attributes <- file.path(path, ".gitattributes")
+  lines <- if (file.exists(attributes)) readLines(attributes, warn = FALSE)
+  entry <- ".furmal/** text eol=lf"
+  if (!entry %in% lines) {
+    write_utf8(c(lines, entry), attributes)
+    cli::cli_inform(c(
+      "v" = "Added {.code {entry}} to {.file .gitattributes}."
+    ))
   }
 
   furmal(path)

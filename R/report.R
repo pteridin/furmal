@@ -151,7 +151,7 @@ furmal_report <- function(
   dir.create(dir)
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   input <- file.path(dir, "report.qmd")
-  writeLines(report_qmd(data), input, useBytes = TRUE)
+  write_utf8(report_qmd(data), input)
   quarto::quarto_render(input, output_format = "typst", quiet = TRUE)
   file.copy(file.path(dir, "report.pdf"), output_file, overwrite = TRUE)
   cli::cli_inform(c("v" = "Wrote {.file {output_file}}."))

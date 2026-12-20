@@ -13,6 +13,11 @@
   their signature and status on hover and open that function on click. Above
   the code it shows the function's roxygen documentation, read from the
   source, so internal `@noRd` helpers are covered too.
+* Source files are read as UTF-8, or in the encoding set by `Encoding` in
+  `DESCRIPTION` or `encoding` in `.furmal/config.yaml`; invalid bytes give a
+  clear error. Files in `.furmal/` are always UTF-8 with LF line endings, and
+  `use_furmal()` adds a `.gitattributes` rule to keep them so.
+* Recorded code is no longer cut wrongly on lines with multibyte characters.
 * `furmal_check()` checks the state for CI at level `"report"`, `"strict"` or
   `"four-eyes"`.
 * `furmal_report()` renders a PDF report (Quarto + Typst) at level

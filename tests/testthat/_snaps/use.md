@@ -5,6 +5,7 @@
     Message
       v Wrote '.furmal/config.yaml'.
       v Added `^\.furmal$` to '.Rbuildignore'.
+      v Added `.furmal/** text eol=lf` to '.gitattributes'.
       v Snapshot 1 written: 0/1 function verified.
       Unverified:
       * `f()` ('R/a.R')

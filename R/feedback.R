@@ -58,6 +58,6 @@ feedback_write <- function(path, name, file, hash, by, note, now = Sys.time()) {
   all <- rbind(old, entry)
   entries <- lapply(seq_len(nrow(all)), \(i) as.list(all[i, ]))
   dir.create(furmal_dir(path), showWarnings = FALSE)
-  yaml::write_yaml(entries, feedback_path(path))
+  write_yaml_utf8(entries, feedback_path(path))
   invisible(all)
 }

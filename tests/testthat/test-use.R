@@ -28,3 +28,14 @@ test_that("use_furmal validates ci_level", {
     error = TRUE
   )
 })
+
+test_that("use_furmal keeps .furmal files LF in git", {
+  p <- local_project(list("R/a.R" = "f <- function() 1"))
+  writeLines("*.png binary", file.path(p, ".gitattributes"))
+  suppressMessages(use_furmal(p))
+  suppressMessages(use_furmal(p))
+  expect_equal(
+    readLines(file.path(p, ".gitattributes")),
+    c("*.png binary", ".furmal/** text eol=lf")
+  )
+})

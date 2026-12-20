@@ -13,7 +13,8 @@ find_functions <- function(path) {
     cli::cli_abort("No {.file R/} folder found in {.path {path}}.")
   }
   files <- sort(list.files(r_dir, pattern = "\\.[Rr]$"))
-  tables <- lapply(files, \(f) scan_file(path, file.path("R", f)))
+  encoding <- source_encoding(path)
+  tables <- lapply(files, \(f) scan_file(path, file.path("R", f), encoding))
   fns <- do.call(rbind, c(list(empty_functions()), tables))
   fns <- fns[order(fns$file, fns$line), , drop = FALSE]
   rownames(fns) <- NULL
@@ -47,10 +48,11 @@ empty_functions <- function() {
 #'
 #' @param path Path to the project root.
 #' @param file File relative to `path`, with `/` separators.
+#' @param encoding Encoding of the file, from `source_encoding()`.
 #' @returns A functions table, as from `find_functions()`.
 #' @noRd
-scan_file <- function(path, file) {
-  lines <- readLines(file.path(path, file), encoding = "UTF-8", warn = FALSE)
+scan_file <- function(path, file, encoding = source_encoding(path)) {
+  lines <- read_source(path, file, encoding)
   parsed <- tryCatch(
     parse(
       text = lines,
@@ -88,10 +90,34 @@ scan_file <- function(path, file) {
       line = srcrefs[[i]][[1]],
       end_line = srcrefs[[i]][[3]],
       hash = hash_tokens(pd, def$srcref),
-      code = paste(as.character(def$srcref), collapse = "\n")
+      code = srcref_text(lines, def$srcref)
     )
   })
   do.call(rbind, c(list(empty_functions()), rows))
+}
+
+#' The source text of a srcref
+#'
+#' Cuts at the srcref's columns (as counted by the parser, see
+#' `char_cols()`). `as.character(srcref)` goes wrong on lines with multibyte
+#' characters.
+#'
+#' @param lines Lines of the file, in UTF-8.
+#' @param srcref A srcref into `lines`.
+#' @returns The text as a string, in UTF-8.
+#' @noRd
+srcref_text <- function(lines, srcref) {
+  text <- lines[srcref[[1]]:srcref[[3]]]
+  n <- length(text)
+  last <- text[[n]]
+  text[[n]] <- substr(last, 1, sum(char_cols(last) <= srcref[[6]]))
+  first <- text[[1]]
+  text[[1]] <- substr(
+    first,
+    sum(char_cols(first) < srcref[[5]]) + 1,
+    nchar(first)
+  )
+  paste(text, collapse = "\n")
 }
 
 #' Recognise a function definition

@@ -92,7 +92,7 @@ snapshot_write <- function(path, fns, created_by, now = Sys.time()) {
     summary = summarise_functions(fns),
     functions = functions
   )
-  yaml::write_yaml(
+  write_yaml_utf8(
     record,
     snapshot_path(path, n),
     handlers = list(logical = yaml_logical)
@@ -215,7 +215,7 @@ archive_write <- function(path, hashes, codes) {
   for (i in seq_along(hashes)) {
     file <- file.path(archive_dir(path), paste0(hashes[[i]], ".R"))
     if (!file.exists(file)) {
-      writeLines(codes[[i]], file, useBytes = TRUE)
+      write_utf8(codes[[i]], file)
     }
   }
   invisible(hashes)

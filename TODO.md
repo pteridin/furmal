@@ -47,6 +47,9 @@
       click to jump, `b` back)
 - [x] Roxygen blocks (`@noRd`) on every internal function; `furmal_review()`
       shows each function's roxygen docs above the code
+- [x] Encoding: UTF-8 default, `Encoding` (DESCRIPTION) / `encoding`
+      (config) override, clear error on invalid bytes; `.furmal/` always
+      UTF-8 + LF (`.gitattributes`); fix code cut on multibyte lines
 - [ ] Tobias: first QA pass over furmal's own functions with
       `furmal_review()` (also checks the RStudio jump/focus behaviour)
 

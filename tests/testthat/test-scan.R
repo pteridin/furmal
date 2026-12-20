@@ -99,3 +99,18 @@ test_that("an empty R/ folder gives zero rows", {
   expect_equal(nrow(fns), 0)
   expect_named(fns, c("name", "file", "line", "end_line", "hash", "code"))
 })
+
+test_that("code is cut correctly on lines with multibyte characters", {
+  p <- local_project(list(
+    "R/a.R" = c(
+      "gr\u00f6\u00dfe <- function() \"\u00fc\" # \u00e4",
+      "h <- function() {",
+      "  \"\u00df\" } # \u00e4"
+    )
+  ))
+  fns <- find_functions(p)
+  expect_equal(
+    fns$code,
+    c("function() \"\u00fc\"", "function() {\n  \"\u00df\" }")
+  )
+})

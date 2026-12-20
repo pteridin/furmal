@@ -81,12 +81,22 @@ your editor.
 ```
 .furmal/
   config.yaml        ci_level: report | strict | four-eyes
+                     encoding: source encoding (optional, see below)
   1.yaml, 2.yaml     snapshots: per function name, file, line, hash,
                      implementer, verified, verified_by, verified_at
   code/<hash>.R      source of every recorded version
   feedback.yaml      notes from rejected reviews
   badge.svg          the badge above
 ```
+
+Everything in `.furmal/` is UTF-8 with LF line endings on every platform;
+`use_furmal()` adds `.furmal/** text eol=lf` to `.gitattributes` so git on
+Windows keeps it that way. Source files are read as UTF-8, or in the
+encoding named by the `Encoding` field of `DESCRIPTION`, or by `encoding:`
+in `.furmal/config.yaml` (which wins). Byte order marks and CRLF line
+endings are fine and don't change hashes. A file with bytes that are
+invalid in its encoding stops furmal with the file, the line and how to
+declare the encoding.
 
 The implementer of new code is the `implementer` argument of `furmal()`, or
 the author of most of its lines in `git blame`. The reviewer is option
