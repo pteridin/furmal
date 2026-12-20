@@ -35,7 +35,7 @@
 - [x] Task 3: Users and git blame
 - [x] Task 4: State building (carry-over) and badge
 - [x] Task 5: `furmal()` and `furmal_approve()`
-- [ ] Task 6: `furmal_check()` and config
+- [x] Task 6: `furmal_check()` and config
 - [ ] Task 7: `furmal_prune()` and `use_furmal()`
 - [ ] Task 8: `furmal_report()` (Quarto/Typst)
 - [ ] Task 9: Dogfooding (`.furmal/` for furmal itself), CI steps, docs
