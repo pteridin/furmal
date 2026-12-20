@@ -47,7 +47,9 @@ jobs:
           sed -i 's|(\.furmal/badge\.svg)|(man/figures/furmal-badge.svg)|' README.md
 
       - name: Build site
-        run: pkgdown::build_site_github_pages(new_process = FALSE, install = FALSE)
+        # dest_dir must match `destination` in _pkgdown.yml and the deploy
+        # folder below (this function defaults to "docs").
+        run: pkgdown::build_site_github_pages(dest_dir = "site", new_process = FALSE, install = FALSE)
         shell: Rscript {0}
 
       - name: Deploy to GitHub pages
