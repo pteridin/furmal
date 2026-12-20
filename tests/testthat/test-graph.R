@@ -163,3 +163,132 @@ test_that("pipeline_read says when targets is missing", {
   expect_equal(pipe$error, "Install targets to see the pipeline.")
   expect_equal(nrow(pipe$targets), 0)
 })
+
+graph_fixture <- function(env = parent.frame()) {
+  p <- local_project(
+    list(
+      "R/m.R" = c(
+        "helper <- function(x) x",
+        "clean_data <- function(d) helper(d)",
+        "fit_model <- function(d, method) d"
+      )
+    ),
+    env = env
+  )
+  fns <- fixture_state(p)
+  fns$verified <- c(TRUE, TRUE, FALSE)
+  fns
+}
+
+fake_pipeline <- function() {
+  pipe <- empty_pipeline()
+  pipe$targets <- data.frame(
+    name = c("raw", "cleaned", "model_lm", "model_glm", "table", "clean"),
+    type = "stem",
+    command = c(
+      "1",
+      "clean_data(raw)",
+      'fit_model(cleaned, "lm")',
+      'fit_model(cleaned, "glm")',
+      "fudge(model_lm)",
+      "2"
+    )
+  )
+  pipe$edges <- data.frame(
+    from = c("clean_data", "raw", "cleaned", "cleaned", "fudge", "model_lm"),
+    to = c("cleaned", "cleaned", "model_lm", "model_glm", "table", "table"),
+    from_type = c("function", "stem", "stem", "stem", "function", "stem")
+  )
+  pipe$groups <- data.frame(
+    group = "model",
+    name = c("model_lm", "model_glm")
+  )
+  pipe
+}
+
+node <- function(g, id) g$nodes[g$nodes$id == id, , drop = FALSE]
+has_edge <- function(g, from, to) any(g$edges$from == from & g$edges$to == to)
+
+test_that("furmal_graph without a pipeline has only functions", {
+  fns <- graph_fixture()
+  g <- furmal_graph(fns, no_feedback())
+  expect_equal(unique(g$nodes$kind), "function")
+  expect_equal(g$nodes$label, c("helper()", "clean_data()", "fit_model()"))
+  expect_equal(g$nodes$status, c("validated", "validated", "ready"))
+  expect_equal(g$edges$from, "fn:R/m.R helper")
+  expect_equal(g$edges$to, "fn:R/m.R clean_data")
+  expect_null(g$notice)
+})
+
+test_that("furmal_graph adds targets with lineage status", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline(), FALSE)
+  expect_equal(node(g, "tar:raw")$status, "none")
+  expect_equal(node(g, "tar:cleaned")$status, "validated")
+  expect_equal(node(g, "tar:model_lm")$status, "pending")
+  expect_equal(node(g, "unrec:fudge")$kind, "unrecorded")
+  expect_equal(node(g, "unrec:fudge")$status, "unrecorded")
+  expect_equal(node(g, "unrec:fudge")$label, "fudge()")
+  expect_equal(node(g, "tar:table")$status, "unrecorded")
+  expect_true(has_edge(g, "fn:R/m.R clean_data", "tar:cleaned"))
+  expect_true(has_edge(g, "tar:model_lm", "tar:table"))
+})
+
+test_that("furmal_graph marks targets built on rejected code", {
+  fns <- graph_fixture()
+  feedback <- data.frame(hash = fns$hash[fns$name == "fit_model"])
+  g <- furmal_graph(fns, feedback, fake_pipeline(), FALSE)
+  expect_equal(node(g, "tar:model_lm")$status, "rejected")
+  expect_equal(node(g, "tar:table")$status, "rejected")
+})
+
+test_that("furmal_graph finds functions in target commands", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline(), FALSE)
+  expect_true(has_edge(g, "fn:R/m.R fit_model", "tar:model_lm"))
+  expect_equal(sum(g$edges$to == "tar:cleaned"), 2)
+})
+
+test_that("furmal_graph folds tar_map groups", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline())
+  expect_false("tar:model_lm" %in% g$nodes$id)
+  grp <- node(g, "grp:model")
+  expect_equal(grp$kind, "group")
+  expect_equal(grp$label, "model \u00d7 2")
+  expect_equal(grp$status, "pending")
+  expect_true(has_edge(g, "tar:cleaned", "grp:model"))
+  expect_true(has_edge(g, "grp:model", "tar:table"))
+  expect_true(has_edge(g, "fn:R/m.R fit_model", "grp:model"))
+  expect_false(any(duplicated(g$edges)))
+
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline(), FALSE)
+  expect_equal(node(g, "tar:model_lm")$group, "grp:model")
+  expect_false("grp:model" %in% g$nodes$id)
+
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline(), "other")
+  expect_true("tar:model_lm" %in% g$nodes$id)
+})
+
+test_that("furmal_graph keeps targets and functions with the same name apart", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline())
+  expect_true(all(c("tar:clean", "fn:R/m.R clean_data") %in% g$nodes$id))
+  expect_false(any(duplicated(g$nodes$id)))
+})
+
+test_that("furmal_graph passes on the pipeline's error", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), empty_pipeline("boom"))
+  expect_equal(g$notice, "boom")
+  expect_equal(unique(g$nodes$kind), "function")
+})
+
+test_that("furmal_graph works on a real pipeline", {
+  skip_if_no_pipeline_tools()
+  p <- local_pipeline()
+  fns <- fixture_state(p)
+  g <- furmal_graph(fns, no_feedback(), pipeline_read(p))
+  expect_equal(node(g, "grp:model")$label, "model \u00d7 2")
+  expect_equal(node(g, "tar:cleaned")$status, "pending")
+  expect_equal(node(g, "tar:table")$status, "unrecorded")
+  expect_equal(node(g, "tar:raw")$status, "none")
+  expect_true(has_edge(g, "fn:R/data.R drop_missing", "fn:R/data.R clean_data"))
+  expect_true(has_edge(g, "fn:R/models.R fit_model", "grp:model"))
+  expect_true(has_edge(g, "unrec:round_table", "tar:table"))
+})

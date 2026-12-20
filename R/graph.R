@@ -385,3 +385,206 @@ pipeline_read_child <- function() {
   )
   # nocov end
 }
+
+#' The graph behind the pipeline view
+#'
+#' Recorded functions, and with a pipeline its targets and the functions it
+#' uses that furmal does not record (`"unrecorded"`, e.g. defined in
+#' `_targets.R`). Targets get a lineage status from all the functions they
+#' depend on, directly or through other functions and targets.
+#'
+#' @param fns Functions table.
+#' @param feedback Review feedback, from `feedback_read()`.
+#' @param pipeline A pipeline, from `pipeline_read()`, or `NULL`.
+#' @param folded Which groups (from `tar_map()`) to show as one node: `TRUE`
+#'   (all), `FALSE` (none) or a character vector of group names.
+#' @returns A list with
+#'   - `nodes`: `id` (`"fn:<key>"`, `"tar:<name>"`, `"grp:<name>"` or
+#'     `"unrec:<name>"`), `kind` (`"function"`, `"target"`, `"group"` or
+#'     `"unrecorded"`), `label`, `key` (functions only), `group` (group id of
+#'     targets in a group), `status` (chain status for functions, see
+#'     `chain_status()`; for targets and groups `"validated"`, `"pending"`,
+#'     `"rejected"`, `"unrecorded"` or `"none"` when no function is
+#'     upstream) and `waits_on` (a list of keys, functions only);
+#'   - `edges`: `from`, `to` (node ids; data flows from `from` to `to`);
+#'   - `notice`: why the pipeline could not be read, or `NULL`.
+#' @noRd
+furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
+  cedges <- call_edges(fns)
+  chain <- chain_status(fns, cedges, feedback)
+  keys <- fn_key(fns)
+  nodes <- data.frame(
+    id = paste0("fn:", keys),
+    kind = "function",
+    label = paste0(fns$name, "()"),
+    key = keys,
+    group = NA_character_,
+    status = chain$chain
+  )
+  nodes$waits_on <- chain$waits_on
+  edges <- data.frame(
+    from = paste0("fn:", cedges$from),
+    to = paste0("fn:", cedges$to)
+  )
+  notice <- pipeline$error
+  if (!is.null(pipeline) && nrow(pipeline$targets) > 0) {
+    pg <- pipeline_graph(fns, pipeline)
+    nodes <- rbind(nodes, pg$nodes)
+    edges <- rbind(edges, pg$edges)
+    edges <- edges[!duplicated(edges), , drop = FALSE]
+    nodes$status <- lineage_status(nodes, edges)
+    nodes <- fold_groups(nodes, edges, pipeline$groups, folded)
+    edges <- nodes$edges
+    nodes <- nodes$nodes
+  }
+  rownames(nodes) <- NULL
+  rownames(edges) <- NULL
+  list(nodes = nodes, edges = edges, notice = notice)
+}
+
+#' Target and unrecorded-function nodes of a pipeline
+#'
+#' @param fns Functions table.
+#' @param pipeline A pipeline, from `pipeline_read()`.
+#' @returns A list with `nodes` (as in `furmal_graph()`, status `NA` for
+#'   targets) and `edges` (node ids).
+#' @noRd
+pipeline_graph <- function(fns, pipeline) {
+  first <- fns[!duplicated(fns$name), , drop = FALSE]
+  fn_id <- stats::setNames(paste0("fn:", fn_key(first)), first$name)
+  tg <- pipeline$targets
+  e <- pipeline$edges
+  is_fn <- e$from_type == "function"
+  unrec <- unique(e$from[is_fn & !e$from %in% names(fn_id)])
+  id_of <- function(name, is_function) {
+    ifelse(
+      is_function,
+      ifelse(
+        name %in% names(fn_id),
+        fn_id[name],
+        paste0("unrec:", name)
+      ),
+      paste0("tar:", name)
+    )
+  }
+  to_fn <- !e$to %in% tg$name
+  ids <- data.frame(
+    from = unname(id_of(e$from, is_fn)),
+    to = unname(id_of(e$to, to_fn))
+  )
+  # targets' function -> function edges only count from unrecorded code;
+  # among recorded functions furmal's own call edges are used.
+  ids <- ids[!(is_fn & to_fn & startsWith(ids$from, "fn:")), , drop = FALSE]
+  ids <- ids[!startsWith(ids$to, "unrec:") | startsWith(ids$from, "unrec:"), ]
+  cmd <- lapply(seq_len(nrow(tg)), function(i) {
+    used <- code_calls(tg$command[[i]] %||% "", first$name)
+    if (length(used) == 0) {
+      return(NULL)
+    }
+    data.frame(from = unname(fn_id[used]), to = paste0("tar:", tg$name[[i]]))
+  })
+  edges <- do.call(rbind, c(list(ids), cmd))
+  nodes <- data.frame(
+    id = c(paste0("tar:", tg$name), paste0("unrec:", unrec)),
+    kind = rep(c("target", "unrecorded"), c(nrow(tg), length(unrec))),
+    label = c(tg$name, paste0(unrec, "()")),
+    key = NA_character_,
+    group = NA_character_,
+    status = rep(c(NA, "unrecorded"), c(nrow(tg), length(unrec)))
+  )
+  nodes$waits_on <- rep(list(character()), nrow(nodes))
+  idx <- match(paste0("tar:", pipeline$groups$name), nodes$id)
+  nodes$group[idx[!is.na(idx)]] <- paste0(
+    "grp:",
+    pipeline$groups$group[!is.na(idx)]
+  )
+  list(nodes = nodes, edges = edges)
+}
+
+#' Lineage status of the targets in a graph
+#'
+#' @param nodes,edges Nodes and edges, as in `furmal_graph()`.
+#' @returns `nodes$status`, filled in for targets.
+#' @noRd
+lineage_status <- function(nodes, edges) {
+  status <- nodes$status
+  is_fn <- nodes$kind %in% c("function", "unrecorded")
+  for (i in which(nodes$kind == "target")) {
+    up <- upstream(nodes$id[[i]], edges)
+    st <- status[nodes$id %in% up & is_fn]
+    status[[i]] <- if ("rejected" %in% st) {
+      "rejected"
+    } else if ("unrecorded" %in% st) {
+      "unrecorded"
+    } else if (length(st) == 0) {
+      "none"
+    } else if (all(st == "validated")) {
+      "validated"
+    } else {
+      "pending"
+    }
+  }
+  status
+}
+
+#' All nodes upstream of a node
+#'
+#' @param id A node id.
+#' @param edges Edges with columns `from` and `to`.
+#' @param down Follow edges downstream instead.
+#' @returns The ids of all nodes `id` depends on (or that depend on it), not
+#'   including `id` unless it is on a cycle.
+#' @noRd
+upstream <- function(id, edges, down = FALSE) {
+  if (down) {
+    edges <- data.frame(from = edges$to, to = edges$from)
+  }
+  seen <- character()
+  todo <- id
+  while (length(todo) > 0) {
+    nxt <- setdiff(edges$from[edges$to %in% todo], seen)
+    seen <- c(seen, nxt)
+    todo <- nxt
+  }
+  seen
+}
+
+#' Show groups of targets as one node
+#'
+#' @param nodes,edges Nodes and edges, as in `furmal_graph()`.
+#' @param groups Groups, from `pipeline_read()`.
+#' @param folded Which groups to fold, as in `furmal_graph()`.
+#' @returns A list with `nodes` and `edges`.
+#' @noRd
+fold_groups <- function(nodes, edges, groups, folded) {
+  names <- unique(groups$group)
+  if (isTRUE(folded)) {
+    folded <- names
+  } else if (isFALSE(folded)) {
+    folded <- character()
+  }
+  worst <- c("rejected", "unrecorded", "pending", "none", "validated")
+  for (g in intersect(names, folded)) {
+    gid <- paste0("grp:", g)
+    members <- nodes$id[nodes$group %in% gid]
+    if (length(members) == 0) {
+      next
+    }
+    st <- nodes$status[nodes$id %in% members]
+    grp <- data.frame(
+      id = gid,
+      kind = "group",
+      label = sprintf("%s \u00d7 %d", g, length(members)),
+      key = NA_character_,
+      group = NA_character_,
+      status = worst[min(match(st, worst))]
+    )
+    grp$waits_on <- list(character())
+    nodes <- rbind(nodes[!nodes$id %in% members, , drop = FALSE], grp)
+    edges$from[edges$from %in% members] <- gid
+    edges$to[edges$to %in% members] <- gid
+    edges <- edges[edges$from != edges$to, , drop = FALSE]
+    edges <- edges[!duplicated(edges), , drop = FALSE]
+  }
+  list(nodes = nodes, edges = edges)
+}
