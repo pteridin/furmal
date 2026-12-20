@@ -349,10 +349,14 @@ graph_tips <- function(graph, targets) {
         unrecorded = "Not recorded by furmal: move it to <code>R/</code> to review it.",
         group = paste(
           "A <code>tar_map()</code> group. Click to show its targets.",
-          lineage_text[[n$status]]
+          lineage_text[n$status]
         ),
-        lineage_text[[n$status]] %||% n$status
+        "function" = chain_titles[n$status],
+        lineage_text[n$status]
       )
+      if (is.na(text)) {
+        text <- n$status
+      }
       sprintf("<b>%s</b><br>%s", html_escape(n$label), text)
     },
     character(1)

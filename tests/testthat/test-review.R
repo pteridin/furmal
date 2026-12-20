@@ -450,10 +450,10 @@ test_that("the detail panel says what a blocked function waits on", {
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
     session$setInputs(follow = FALSE, goto = "R/a.R f")
-    expect_match(output$detail$html, "Calls unverified", fixed = TRUE)
+    expect_match(output$detail$html, "not validated yet", fixed = TRUE)
     expect_match(output$detail$html, "fm-chain-note", fixed = TRUE)
     session$setInputs(goto = "R/a.R g")
-    expect_no_match(output$detail$html, "Calls unverified", fixed = TRUE)
+    expect_no_match(output$detail$html, "not validated yet", fixed = TRUE)
   })
 })
 
@@ -622,6 +622,17 @@ test_that("chain_note links functions it has no tooltip for", {
   chain$waits_on <- list("R/a.R g")
   html <- as.character(chain_note(chain, NULL))
   expect_match(html, "data-key='R/a.R g'>g()</span>", fixed = TRUE)
-  expect_match(html, "once that is.", fixed = TRUE)
+  expect_match(html, "once it is.", fixed = TRUE)
   expect_null(chain_note(NULL, NULL))
+})
+
+test_that("chain_note names at most three functions that aren't validated", {
+  chain <- data.frame(key = "R/a.R f", chain = "waiting")
+  chain$waits_on <- list(paste("R/a.R", c("a", "b", "c", "d", "e")))
+  html <- as.character(chain_note(chain, NULL))
+  expect_match(html, "Calls ", fixed = TRUE)
+  expect_match(html, "not validated yet", fixed = TRUE)
+  expect_match(html, "+2 more", fixed = TRUE)
+  expect_no_match(html, "d()", fixed = TRUE)
+  expect_no_match(html, "unverified", fixed = TRUE)
 })

@@ -312,3 +312,85 @@ test_that("furmal_graph ignores groups without targets", {
   expect_false("grp:gone" %in% g$nodes$id)
   expect_true("grp:model" %in% g$nodes$id)
 })
+
+test_that("furmal_graph works when furmal records every function used", {
+  pipe <- fake_pipeline()
+  pipe$targets <- pipe$targets[pipe$targets$name != "table", ]
+  pipe$edges <- pipe$edges[pipe$edges$from != "fudge", ]
+  pipe$edges <- pipe$edges[pipe$edges$to != "table", ]
+  g <- furmal_graph(graph_fixture(), no_feedback(), pipe)
+  expect_false(any(g$nodes$kind == "unrecorded"))
+  expect_equal(node(g, "tar:cleaned")$status, "validated")
+})
+
+test_that("furmal_graph has no edges without calls", {
+  p <- local_project(list("R/a.R" = "f <- function() 1"))
+  g <- furmal_graph(fixture_state(p), no_feedback())
+  expect_equal(nrow(g$edges), 0)
+})
+
+test_that("functions calling unrecorded code are not validated", {
+  fns <- graph_fixture()
+  pipe <- fake_pipeline()
+  pipe$edges <- rbind(
+    pipe$edges,
+    data.frame(from = "glob", to = "helper", from_type = "function")
+  )
+  g <- furmal_graph(fns, no_feedback(), pipe, FALSE)
+  expect_equal(node(g, "fn:R/m.R helper")$status, "waiting")
+  expect_equal(node(g, "fn:R/m.R clean_data")$status, "waiting")
+  expect_equal(node(g, "fn:R/m.R fit_model")$status, "ready")
+  expect_equal(node(g, "tar:cleaned")$status, "unrecorded")
+})
+
+test_that("functions calling each other are ready together", {
+  p <- local_project(list(
+    "R/a.R" = c(
+      "f <- function(n) if (n) g(n - 1)",
+      "g <- function(n) f(n)"
+    )
+  ))
+  fns <- fixture_state(p)
+  chain <- chain_status(fns, call_edges(fns), no_feedback())
+  expect_equal(chain$chain, c("ready", "ready"))
+})
+
+test_that("pipeline_read keeps tar_map groups with the same name apart", {
+  skip_if_no_pipeline_tools()
+  p <- local_project(list(
+    "_targets.R" = c(
+      "library(targets)",
+      "list(",
+      "  tarchetypes::tar_map(list(v = 1:2), tar_target(f1, v)),",
+      "  tarchetypes::tar_map(list(w = 3:4), tar_target(f1, w))",
+      ")"
+    )
+  ))
+  pipe <- pipeline_read(p)
+  expect_equal(nrow(pipe$groups), 4)
+  expect_length(unique(pipe$groups$group), 2)
+})
+
+test_that("pipeline_read reports a crashed R process", {
+  skip_if_no_pipeline_tools()
+  p <- local_project(list("_targets.R" = "quit(status = 3)"))
+  pipe <- pipeline_read(p)
+  expect_type(pipe$error, "character")
+  expect_equal(nrow(pipe$targets), 0)
+})
+
+test_that("pipeline_read uses the script set in _targets.yaml", {
+  skip_if_no_pipeline_tools()
+  p <- local_project(list(
+    "pipeline.R" = c("library(targets)", "list(tar_target(a, 1))"),
+    "_targets.yaml" = c("main:", "  script: pipeline.R")
+  ))
+  pipe <- pipeline_read(p)
+  expect_equal(pipe$targets$name, "a")
+})
+
+test_that("pipeline_read returns NULL when the configured script is missing", {
+  skip_if_no_pipeline_tools()
+  p <- local_project(list("_targets.yaml" = c("main:", "  script: gone.R")))
+  expect_null(pipeline_read(p))
+})

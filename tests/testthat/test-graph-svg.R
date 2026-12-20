@@ -116,3 +116,25 @@ test_that("target_panel_html handles a target without functions", {
   expect_match(html, "Uses no recorded functions.", fixed = TRUE)
   expect_match(html, "cleaned", fixed = TRUE)
 })
+
+test_that("graph_tips handles functions defined twice", {
+  p <- local_project(list(
+    "R/a.R" = c("h <- function(x) x", "f <- function(x) h(x)"),
+    "R/b.R" = "h <- function(x) 2"
+  ))
+  fns <- suppressWarnings(fixture_state(p))
+  g <- graph_layout(furmal_graph(fns, no_feedback()))
+  tips <- graph_tips(g, call_targets(fns, no_feedback()))
+  expect_length(tips, 3)
+  expect_match(tips[["fn:R/b.R h"]], "h()", fixed = TRUE)
+  expect_match(graph_svg(g, tips = tips), "data-id='fn:R/b.R h'", fixed = TRUE)
+})
+
+test_that("graph_tips falls back to the status for unknown states", {
+  g <- list(
+    nodes = data.frame(id = "tar:x", kind = "target", label = "x", key = NA),
+    edges = empty_edges()
+  )
+  g$nodes$status <- "odd"
+  expect_equal(graph_tips(g, NULL)[["tar:x"]], "<b>x</b><br>odd")
+})

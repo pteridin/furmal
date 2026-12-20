@@ -854,8 +854,8 @@ review_detail <- function(
 #'
 #' @param chain Its row of `chain_status()`, or `NULL`.
 #' @param targets Functions calls link to, from `call_targets()`.
-#' @returns A Shiny tag naming the unvalidated functions it calls, as
-#'   links, or `NULL` when it waits on nothing.
+#' @returns A Shiny tag naming (up to three of) the functions it calls that
+#'   are not validated, as links, or `NULL` when it waits on nothing.
 #' @noRd
 chain_note <- function(chain, targets) {
   if (
@@ -867,6 +867,8 @@ chain_note <- function(chain, targets) {
     return(NULL)
   }
   keys <- chain$waits_on[[1]]
+  more <- length(keys) - 3
+  keys <- utils::head(keys, 3)
   links <- vapply(
     keys,
     function(key) {
@@ -889,9 +891,11 @@ chain_note <- function(chain, targets) {
   shiny::tags$div(
     class = "fm-note fm-chain-note",
     shiny::HTML(sprintf(
-      "Calls unverified %s; this counts as validated only once %s.",
+      "Calls %s%s, which %s not validated yet; this counts as validated only once %s.",
       paste(links, collapse = ", "),
-      if (length(keys) == 1) "that is" else "those are"
+      if (more > 0) sprintf(" +%d more", more) else "",
+      if (length(keys) == 1 && more <= 0) "is" else "are",
+      if (length(keys) == 1 && more <= 0) "it is" else "they are"
     ))
   )
 }

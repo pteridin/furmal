@@ -64,6 +64,16 @@ call_edges <- function(fns) {
   edges
 }
 
+#' Prefix strings, keeping empty input empty
+#'
+#' @param prefix A string.
+#' @param x A character vector.
+#' @returns `paste0(prefix, x)`, or `character()` when `x` is empty.
+#' @noRd
+prefix_ids <- function(prefix, x) {
+  if (length(x) == 0) character() else paste0(prefix, x)
+}
+
 #' An empty edge table
 #'
 #' @returns A data.frame with character columns `from` and `to`.
@@ -180,7 +190,7 @@ graph_topo <- function(ids, edges, rank = seq_along(ids)) {
 #'
 #' A function is `"validated"` once it and everything it calls, directly or
 #' through other functions, are verified. Functions calling each other are
-#' validated together.
+#' validated together, and are ready for review together.
 #'
 #' @param fns Functions table.
 #' @param edges Call edges, from `call_edges()`.
@@ -212,12 +222,11 @@ chain_status <- function(fns, edges, feedback) {
     seq_along(keys),
     function(i) {
       k <- comp[[i]]
-      others_ok <- all(verified[comp == k & seq_along(keys) != i])
       if (own[[i]] == "bad") {
         "rejected"
       } else if (verified[[i]]) {
         if (comp_ok[[k]]) "validated" else "waiting"
-      } else if (outside_ok[[k]] && others_ok) {
+      } else if (outside_ok[[k]]) {
         "ready"
       } else {
         "blocked"
@@ -279,28 +288,41 @@ empty_pipeline <- function(error = NULL) {
 
 #' Read the structure of a targets pipeline
 #'
-#' Reads `_targets.R` in a separate R process: [targets::tar_network()],
+#' Reads the pipeline script (`_targets.R`, or the one set in
+#' `_targets.yaml`) in a separate R process: [targets::tar_network()],
 #' [targets::tar_manifest()], and the target list the script returns, for
 #' the groups [tarchetypes::tar_map()] creates. Nothing is built, and no
 #' `_targets/` store is created.
 #'
 #' @param path Path to the project root.
-#' @returns `NULL` without a `_targets.R`. Otherwise a list with
+#' @returns `NULL` without a pipeline script. Otherwise a list with
 #'   - `targets`: `name`, `type` (`"stem"` or `"pattern"`), `command`;
 #'   - `edges`: `from`, `to`, `from_type` (`"function"`, `"stem"` or
 #'     `"pattern"`), for edges between functions and targets;
 #'   - `groups`: `group`, `name`, one row per target of a named list of
 #'     targets (as from `tar_map()`);
-#'   - `error`: `NULL`, or why the pipeline could not be read.
+#'   - `error`: `NULL`, or why the pipeline could not be read (including
+#'     when the R process reading it died).
 #' @noRd
 pipeline_read <- function(path) {
-  if (!file.exists(file.path(path, "_targets.R"))) {
+  config <- file.path(path, "_targets.yaml")
+  if (!file.exists(file.path(path, "_targets.R")) && !file.exists(config)) {
     return(NULL)
   }
   if (!has_package("targets") || !has_package("callr")) {
     return(empty_pipeline("Install targets to see the pipeline."))
   }
-  res <- callr::r(pipeline_read_child, wd = path)
+  script <- "_targets.R"
+  if (file.exists(config)) {
+    script <- targets::tar_config_get("script", config = config)
+  }
+  if (!file.exists(file.path(path, script))) {
+    return(NULL)
+  }
+  res <- tryCatch(
+    callr::r(pipeline_read_child, args = list(script = script), wd = path),
+    error = function(e) list(error = conditionMessage(e))
+  )
   if (!is.null(res$error)) {
     return(empty_pipeline(res$error))
   }
@@ -331,10 +353,12 @@ pipeline_read <- function(path) {
 #' Must not use furmal's own functions: it runs in a fresh R session, with
 #' the project root as the working directory.
 #'
+#' @param script Path of the pipeline script, relative to the project root.
 #' @returns A list with `vertices`, `edges`, `manifest` and `groups` as
-#'   data.frames, or with `error`, a message.
+#'   data.frames, or with `error`, a message. Groups with the same name (two
+#'   `tar_map()` calls reusing a target name) get a suffix: `f1 (2)`.
 #' @noRd
-pipeline_read_child <- function() {
+pipeline_read_child <- function(script = "_targets.R") {
   # nocov start: runs in a callr subprocess, where covr can't see it.
   groups_of <- function(x) {
     out <- list()
@@ -360,19 +384,28 @@ pipeline_read_child <- function() {
         targets_only = FALSE,
         outdated = FALSE,
         reporter = "silent",
-        callr_function = NULL
+        callr_function = NULL,
+        script = script
       )
       manifest <- targets::tar_manifest(
         fields = c("name", "command"),
-        callr_function = NULL
+        callr_function = NULL,
+        script = script
       )
-      value <- source("_targets.R", local = new.env())$value
+      value <- source(script, local = new.env())$value
+      found <- groups_of(if (is.list(value)) value else list())
+      seen <- character()
+      for (i in seq_along(found)) {
+        g <- found[[i]]$group[[1]]
+        n <- sum(seen == g)
+        seen <- c(seen, g)
+        if (n > 0) {
+          found[[i]]$group <- sprintf("%s (%d)", g, n + 1)
+        }
+      }
       groups <- do.call(
         rbind,
-        c(
-          list(data.frame(group = character(), name = character())),
-          groups_of(if (is.list(value)) value else list())
-        )
+        c(list(data.frame(group = character(), name = character())), found)
       )
       list(
         vertices = as.data.frame(net$vertices),
@@ -416,17 +449,17 @@ furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
   chain <- chain_status(fns, cedges, feedback)
   keys <- fn_key(fns)
   nodes <- data.frame(
-    id = paste0("fn:", keys),
-    kind = "function",
-    label = paste0(fns$name, "()"),
+    id = prefix_ids("fn:", keys),
+    kind = rep("function", length(keys)),
+    label = sprintf("%s()", fns$name),
     key = keys,
     group = NA_character_,
     status = chain$chain
   )
   nodes$waits_on <- chain$waits_on
   edges <- data.frame(
-    from = paste0("fn:", cedges$from),
-    to = paste0("fn:", cedges$to)
+    from = prefix_ids("fn:", cedges$from),
+    to = prefix_ids("fn:", cedges$to)
   )
   notice <- pipeline$error
   counts <- NULL
@@ -435,6 +468,7 @@ furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
     nodes <- rbind(nodes, pg$nodes)
     edges <- rbind(edges, pg$edges)
     edges <- edges[!duplicated(edges), , drop = FALSE]
+    nodes$status <- unrecorded_upstream(nodes, edges)
     nodes$status <- lineage_status(nodes, edges)
     tg <- nodes$status[nodes$kind == "target"]
     counts <- c(validated = sum(tg == "validated"), total = length(tg))
@@ -490,9 +524,9 @@ pipeline_graph <- function(fns, pipeline) {
   })
   edges <- do.call(rbind, c(list(ids), cmd))
   nodes <- data.frame(
-    id = c(paste0("tar:", tg$name), paste0("unrec:", unrec)),
+    id = c(prefix_ids("tar:", tg$name), prefix_ids("unrec:", unrec)),
     kind = rep(c("target", "unrecorded"), c(nrow(tg), length(unrec))),
-    label = c(tg$name, paste0(unrec, "()")),
+    label = c(tg$name, sprintf("%s()", unrec)),
     key = NA_character_,
     group = NA_character_,
     status = rep(c(NA, "unrecorded"), c(nrow(tg), length(unrec)))
@@ -504,6 +538,35 @@ pipeline_graph <- function(fns, pipeline) {
     pipeline$groups$group[!is.na(idx)]
   )
   list(nodes = nodes, edges = edges)
+}
+
+#' Chain status of functions that rest on unrecorded code
+#'
+#' A recorded function that calls code furmal does not record (e.g. a
+#' helper defined in `_targets.R`), directly or through other functions,
+#' cannot be validated: `"validated"` becomes `"waiting"` and `"ready"`
+#' becomes `"blocked"`.
+#'
+#' @param nodes,edges Nodes and edges, as in `furmal_graph()`.
+#' @returns `nodes$status`, adjusted for functions.
+#' @noRd
+unrecorded_upstream <- function(nodes, edges) {
+  status <- nodes$status
+  unrec <- nodes$id[nodes$kind == "unrecorded"]
+  if (length(unrec) == 0) {
+    return(status)
+  }
+  for (i in which(nodes$kind == "function")) {
+    if (any(upstream(nodes$id[[i]], edges) %in% unrec)) {
+      status[[i]] <- switch(
+        status[[i]],
+        validated = "waiting",
+        ready = "blocked",
+        status[[i]]
+      )
+    }
+  }
+  status
 }
 
 #' Lineage status of the targets in a graph
