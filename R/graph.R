@@ -254,3 +254,134 @@ review_order <- function(fns, edges) {
     members[order(rank[members])]
   }))
 }
+
+#' An empty pipeline, as from `pipeline_read()`
+#'
+#' @param error An error message, or `NULL`.
+#' @returns A list with zero-row `targets`, `edges` and `groups`, and `error`.
+#' @noRd
+empty_pipeline <- function(error = NULL) {
+  list(
+    targets = data.frame(
+      name = character(),
+      type = character(),
+      command = character()
+    ),
+    edges = data.frame(
+      from = character(),
+      to = character(),
+      from_type = character()
+    ),
+    groups = data.frame(group = character(), name = character()),
+    error = error
+  )
+}
+
+#' Read the structure of a targets pipeline
+#'
+#' Reads `_targets.R` in a separate R process: [targets::tar_network()],
+#' [targets::tar_manifest()], and the target list the script returns, for
+#' the groups [tarchetypes::tar_map()] creates. Nothing is built, and no
+#' `_targets/` store is created.
+#'
+#' @param path Path to the project root.
+#' @returns `NULL` without a `_targets.R`. Otherwise a list with
+#'   - `targets`: `name`, `type` (`"stem"` or `"pattern"`), `command`;
+#'   - `edges`: `from`, `to`, `from_type` (`"function"`, `"stem"` or
+#'     `"pattern"`), for edges between functions and targets;
+#'   - `groups`: `group`, `name`, one row per target of a named list of
+#'     targets (as from `tar_map()`);
+#'   - `error`: `NULL`, or why the pipeline could not be read.
+#' @noRd
+pipeline_read <- function(path) {
+  if (!file.exists(file.path(path, "_targets.R"))) {
+    return(NULL)
+  }
+  if (!has_package("targets") || !has_package("callr")) {
+    return(empty_pipeline("Install targets to see the pipeline."))
+  }
+  res <- callr::r(pipeline_read_child, wd = path)
+  if (!is.null(res$error)) {
+    return(empty_pipeline(res$error))
+  }
+  pipe <- empty_pipeline()
+  v <- res$vertices
+  keep <- v$type %in% c("function", "stem", "pattern")
+  types <- stats::setNames(v$type[keep], v$name[keep])
+  e <- res$edges[res$edges$from %in% names(types), , drop = FALSE]
+  e <- e[e$to %in% names(types), , drop = FALSE]
+  pipe$edges <- data.frame(
+    from = e$from,
+    to = e$to,
+    from_type = unname(types[e$from])
+  )
+  is_target <- v$type %in% c("stem", "pattern")
+  m <- res$manifest
+  pipe$targets <- data.frame(
+    name = v$name[is_target],
+    type = v$type[is_target],
+    command = m$command[match(v$name[is_target], m$name)]
+  )
+  pipe$groups <- res$groups
+  pipe
+}
+
+#' Read a targets pipeline (runs in a separate R process)
+#'
+#' Must not use furmal's own functions: it runs in a fresh R session, with
+#' the project root as the working directory.
+#'
+#' @returns A list with `vertices`, `edges`, `manifest` and `groups` as
+#'   data.frames, or with `error`, a message.
+#' @noRd
+pipeline_read_child <- function() {
+  # nocov start: runs in a callr subprocess, where covr can't see it.
+  groups_of <- function(x) {
+    out <- list()
+    for (i in seq_along(x)) {
+      el <- x[[i]]
+      nm <- names(x)[i]
+      if (!is.list(el) || inherits(el, "tar_target")) {
+        next
+      }
+      is_tar <- vapply(el, \(t) inherits(t, "tar_target"), logical(1))
+      if (length(el) > 0 && all(is_tar) && !is.null(nm) && nzchar(nm)) {
+        members <- vapply(el, \(t) t$settings$name, character(1))
+        out <- c(out, list(data.frame(group = nm, name = unname(members))))
+      } else {
+        out <- c(out, groups_of(el))
+      }
+    }
+    out
+  }
+  tryCatch(
+    {
+      net <- targets::tar_network(
+        targets_only = FALSE,
+        outdated = FALSE,
+        reporter = "silent",
+        callr_function = NULL
+      )
+      manifest <- targets::tar_manifest(
+        fields = c("name", "command"),
+        callr_function = NULL
+      )
+      value <- source("_targets.R", local = new.env())$value
+      groups <- do.call(
+        rbind,
+        c(
+          list(data.frame(group = character(), name = character())),
+          groups_of(if (is.list(value)) value else list())
+        )
+      )
+      list(
+        vertices = as.data.frame(net$vertices),
+        edges = as.data.frame(net$edges),
+        manifest = as.data.frame(manifest),
+        groups = groups
+      )
+    },
+    error = function(e) list(error = conditionMessage(e))
+  )
+  # nocov end
+}

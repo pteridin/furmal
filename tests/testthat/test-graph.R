@@ -119,3 +119,47 @@ test_that("review_order keeps file order without calls", {
   ord <- review_order(fns, call_edges(fns))
   expect_equal(fns$name[ord], c("a2", "a1", "b"))
 })
+
+test_that("pipeline_read returns NULL without _targets.R", {
+  expect_null(pipeline_read(local_project()))
+})
+
+test_that("pipeline_read reads targets, edges and tar_map groups", {
+  skip_if_no_pipeline_tools()
+  p <- local_pipeline()
+  pipe <- pipeline_read(p)
+  expect_null(pipe$error)
+  expect_setequal(
+    pipe$targets$name,
+    c("raw", "cleaned", "model_lm", "model_glm", "table")
+  )
+  expect_equal(
+    pipe$targets$command[pipe$targets$name == "cleaned"],
+    "clean_data(raw)"
+  )
+  fit <- pipe$edges[pipe$edges$from == "fit_model", ]
+  expect_setequal(fit$to, c("model_lm", "model_glm"))
+  expect_equal(unique(fit$from_type), "function")
+  expect_true("round_table" %in% pipe$edges$from[pipe$edges$to == "table"])
+  expect_equal(pipe$groups$group, c("model", "model"))
+  expect_setequal(pipe$groups$name, c("model_lm", "model_glm"))
+  expect_false(dir.exists(file.path(p, "_targets")))
+})
+
+test_that("pipeline_read reports a broken script", {
+  skip_if_no_pipeline_tools()
+  p <- local_project(list("_targets.R" = 'stop("boom")'))
+  pipe <- pipeline_read(p)
+  expect_match(pipe$error, "boom")
+  expect_equal(nrow(pipe$targets), 0)
+  expect_equal(nrow(pipe$edges), 0)
+  expect_equal(nrow(pipe$groups), 0)
+})
+
+test_that("pipeline_read says when targets is missing", {
+  local_mocked_bindings(has_package = function(pkg) FALSE)
+  p <- local_project(list("_targets.R" = "list()"))
+  pipe <- pipeline_read(p)
+  expect_equal(pipe$error, "Install targets to see the pipeline.")
+  expect_equal(nrow(pipe$targets), 0)
+})
