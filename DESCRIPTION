@@ -1,6 +1,6 @@
 Package: furmal
 Title: Track Human Verification of R Functions by Code Hash
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: 
     person("Tobias", "Heidler", , "git.tobias@heidler.ovh", role = c("aut", "cre"))
 Description: Keeps a formal record that every function in an R package
