@@ -266,7 +266,11 @@ review_server <- function(path, by) {
       history(snapshot_history(path))
       feedback(feedback_read(path))
     }
-    queue <- shiny::reactive(review_queue(state(), show(), search()))
+    edges <- shiny::reactive(call_edges(state()))
+    chain <- shiny::reactive(chain_status(state(), edges(), feedback()))
+    queue <- shiny::reactive(
+      review_queue(state(), show(), search(), review_order(state(), edges()))
+    )
     docs <- shiny::reactive(docs_read(path, state()))
     targets <- shiny::reactive(call_targets(state(), feedback(), docs()))
     keys_of <- \(q) paste(q$file, q$name)
@@ -306,13 +310,23 @@ review_server <- function(path, by) {
       hint(i)
     }
     step <- function(delta) select(cur_index() + delta)
-    # Selects the next unverified item once the current one is done with
-    # (or else the next one); if the current one leaves the queue, the next
-    # one takes its position.
-    advance <- function() {
+    # Selects the next function that is ready for review (everything it
+    # calls validated) once the current one is done with, else the next
+    # unverified one, else the next one. With `approved`, the current one
+    # counts as verified already. If the current one leaves the queue, the
+    # next one takes its position.
+    advance <- function(approved = FALSE) {
       q <- queue()
       i <- cur_index()
-      later <- which(!q$verified & seq_len(nrow(q)) > i)
+      fns <- state()
+      if (approved) {
+        fns$verified[keys_of(fns) == keys_of(q)[[i]]] <- TRUE
+      }
+      ch <- chain_status(fns, edges(), feedback())
+      todo <- !fns$verified[match(keys_of(q), keys_of(fns))]
+      ready <- ch$chain[match(keys_of(q), ch$key)] == "ready"
+      after <- seq_len(nrow(q)) > i
+      later <- c(which(todo & ready & after), which(todo & after))
       nxt <- if (length(later) > 0) later[[1]] else i + 1
       sel(if (nxt <= nrow(q)) keys_of(q)[[nxt]] else NULL)
       hint(i)
@@ -366,7 +380,7 @@ review_server <- function(path, by) {
         )
         return()
       }
-      advance()
+      advance(approved = TRUE)
       withCallingHandlers(
         approve_rows(path, fresh, row, by),
         warning = function(w) invokeRestart("muffleWarning"),
@@ -486,6 +500,8 @@ review_server <- function(path, by) {
         return(shiny::div(class = "fm-queue-empty", msg))
       }
       cur <- cur_index()
+      ch <- chain()
+      q_chain <- ch$chain[match(keys_of(q), ch$key)]
       items <- lapply(seq_len(nrow(q)), function(i) {
         rejected <- q$hash[[i]] %in% fb$hash
         cls <- paste(
@@ -508,6 +524,10 @@ review_server <- function(path, by) {
           ),
           shiny::span(class = "fm-dot"),
           shiny::span(class = "fm-item-name", q$name[[i]]),
+          shiny::span(
+            class = paste0("fm-chain fm-chain-", q_chain[[i]]),
+            title = chain_titles[[q_chain[[i]]]]
+          ),
           shiny::span(class = "fm-item-file", sub("^R/", "", q$file[[i]]))
         )
       })
@@ -558,7 +578,17 @@ review_server <- function(path, by) {
       t <- trail()
       back <- if (length(t) > 0) sub(".* ", "", t[[length(t)]])
       doc <- docs()[[keys_of(fn)]]
-      review_detail(fn, prev, fb, by, targets(), back, doc)
+      ch <- chain()
+      review_detail(
+        fn,
+        prev,
+        fb,
+        by,
+        targets(),
+        back,
+        doc,
+        ch[ch$key == keys_of(fn), , drop = FALSE]
+      )
     })
   }
 }
@@ -573,6 +603,7 @@ review_server <- function(path, by) {
 #' @param back Name of the function the reviewer came from by following a
 #'   call, or `NULL`.
 #' @param doc Roxygen lines of the function, from `docs_read()`.
+#' @param chain Its row of `chain_status()`, or `NULL`.
 #' @returns A Shiny tag.
 #' @noRd
 review_detail <- function(
@@ -582,9 +613,11 @@ review_detail <- function(
   by,
   targets = NULL,
   back = NULL,
-  doc = character()
+  doc = character(),
+  chain = NULL
 ) {
   tags <- shiny::tags
+  waits <- chain_note(chain, targets)
   status <- if (fn$verified) {
     tags$span(
       class = "fm-badge fm-badge-ok",
@@ -678,6 +711,7 @@ review_detail <- function(
       )
     ),
     own,
+    waits,
     notes,
     shiny::HTML(docs_html(doc, targets)),
     tags$div(class = "fm-caption", caption),
@@ -689,6 +723,62 @@ review_detail <- function(
     ))
   )
 }
+
+#' What a function waits on before it counts as validated
+#'
+#' @param chain Its row of `chain_status()`, or `NULL`.
+#' @param targets Functions calls link to, from `call_targets()`.
+#' @returns A Shiny tag naming the unvalidated functions it calls, as
+#'   links, or `NULL` when it waits on nothing.
+#' @noRd
+chain_note <- function(chain, targets) {
+  if (
+    is.null(chain) ||
+      nrow(chain) != 1 ||
+      !chain$chain %in% c("blocked", "waiting") ||
+      length(chain$waits_on[[1]]) == 0
+  ) {
+    return(NULL)
+  }
+  keys <- chain$waits_on[[1]]
+  links <- vapply(
+    keys,
+    function(key) {
+      i <- match(key, targets$key)
+      status <- if (is.na(i)) "todo" else targets$status[[i]]
+      sprintf(
+        "<span class='fm-call fm-call-%s' data-key='%s'%s>%s()</span>",
+        status,
+        html_escape(key),
+        if (is.na(i)) {
+          ""
+        } else {
+          sprintf(" data-tip='%s'", html_escape(targets$tip[[i]]))
+        },
+        html_escape(sub(".* ", "", key))
+      )
+    },
+    character(1)
+  )
+  shiny::tags$div(
+    class = "fm-note fm-chain-note",
+    shiny::HTML(sprintf(
+      "Calls unverified %s; this counts as validated only once %s.",
+      paste(links, collapse = ", "),
+      if (length(keys) == 1) "that is" else "those are"
+    ))
+  )
+}
+
+#' What the chain markers in the list mean
+#' @noRd
+chain_titles <- c(
+  validated = "Validated: it and everything it calls are verified",
+  waiting = "Verified, but calls functions that are not validated yet",
+  ready = "Ready: everything it calls is validated",
+  blocked = "Calls functions that are not validated yet: check those first",
+  rejected = "Rejected"
+)
 
 #' Side-by-side diff as an HTML table
 #'

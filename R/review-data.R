@@ -5,14 +5,20 @@
 #' @param fns Functions table, in file/line order.
 #' @param show `"all"`, `"todo"` (unverified) or `"verified"`.
 #' @param search Text the name must contain, ignoring case.
+#' @param order Order to list the functions in (a permutation of the rows,
+#'   from `review_order()`), or `NULL` to keep the order of `fns`.
 #' @returns The selected rows of `fns`.
 #' @noRd
 review_queue <- function(
   fns,
   show = c("all", "todo", "verified"),
-  search = ""
+  search = "",
+  order = NULL
 ) {
   show <- match.arg(show)
+  if (!is.null(order)) {
+    fns <- fns[order, , drop = FALSE]
+  }
   keep <- switch(
     show,
     all = rep(TRUE, nrow(fns)),

@@ -162,7 +162,7 @@ test_that("clicking a call jumps to the function and back", {
     )
     session$setInputs(goto = "R/a.R g")
     expect_equal(current()$name, "g")
-    expect_equal(queue()$name, c("f", "g"))
+    expect_equal(queue()$name, c("g", "f"))
     expect_match(output$detail$html, "Back to f()", fixed = TRUE)
     session$setInputs(key = list(key = "b"))
     expect_equal(current()$name, "f")
@@ -397,4 +397,79 @@ test_that("diff_html leaves deleted lines without a new line number", {
 test_that("review_app builds a Shiny app", {
   skip_if_not_installed("shiny")
   expect_s3_class(review_app(local_review_project(), "Tobias"), "shiny.appobj")
+})
+
+test_that("the wizard reviews called functions first", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c(
+      "f <- function(x) g(x)",
+      "g <- function(x) h(x)",
+      "h <- function(x) x",
+      "k <- function() 1"
+    )
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_equal(queue()$name, c("h", "g", "f", "k"))
+    expect_equal(current()$name, "h")
+    expect_match(output$queue$html, "fm-chain-ready", fixed = TRUE)
+    session$setInputs(approve = 1)
+    expect_equal(current()$name, "g")
+  })
+})
+
+test_that("approving moves to the next ready function", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c(
+      "f <- function(x) g(x)",
+      "g <- function(x) h(x)",
+      "h <- function(x) x",
+      "k <- function() 1"
+    )
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R g")
+    session$setInputs(approve = 1)
+    # f is next in the queue, but still waits on h; k is ready.
+    expect_equal(current()$name, "k")
+  })
+})
+
+test_that("the detail panel says what a blocked function waits on", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function(x) g(x)", "g <- function(x) x")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R f")
+    expect_match(output$detail$html, "Calls unverified", fixed = TRUE)
+    expect_match(output$detail$html, "fm-chain-note", fixed = TRUE)
+    session$setInputs(goto = "R/a.R g")
+    expect_no_match(output$detail$html, "Calls unverified", fixed = TRUE)
+  })
+})
+
+test_that("approving a callee validates its waiting caller", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function(x) g(x)", "g <- function(x) x")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  suppressMessages(furmal_approve("f", by = "Tobias", path = p))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_equal(chain()$chain[chain()$key == "R/a.R f"], "waiting")
+    expect_equal(current()$name, "g")
+    session$setInputs(approve = 1)
+    expect_equal(chain()$chain[chain()$key == "R/a.R f"], "validated")
+  })
 })
