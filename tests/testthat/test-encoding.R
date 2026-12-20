@@ -119,3 +119,11 @@ test_that("an empty file has no lines", {
   expect_equal(read_source(p, "R/a.R"), character())
   expect_equal(nrow(find_functions(p)), 0)
 })
+
+test_that("read_source splits non-UTF-8 files into lines", {
+  p <- local_bytes_project(
+    c(latin1_bytes("a\u00fc"), crlf, latin1_bytes("b"), as.raw(13), lf, lf),
+    list(DESCRIPTION = c("Package: x", "Encoding: latin1"))
+  )
+  expect_equal(read_source(p, "R/a.R"), c("a\u00fc", "b", ""))
+})

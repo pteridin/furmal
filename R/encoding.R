@@ -80,7 +80,7 @@ read_source <- function(path, file, encoding = source_encoding(path)) {
   ) {
     bytes <- bytes[-(1:3)]
   }
-  lines <- strsplit(rawToChar(bytes), "\r\n|\r|\n", useBytes = TRUE)[[1]]
+  lines <- split_raw_lines(bytes)
   if (toupper(encoding) %in% c("UTF-8", "UTF8")) {
     bad <- !validUTF8(lines)
     Encoding(lines) <- "UTF-8"
@@ -93,6 +93,30 @@ read_source <- function(path, file, encoding = source_encoding(path)) {
     encoding_error(file, which(bad), encoding)
   }
   lines
+}
+
+#' Split bytes into lines at LF, CRLF and CR
+#'
+#' Works on the bytes, so it doesn't depend on how the regex engine of the
+#' running R version treats strings that aren't valid UTF-8.
+#'
+#' @param bytes A raw vector.
+#' @returns A character vector of lines, without line endings (encoding not
+#'   marked). A final line ending doesn't start another line.
+#' @noRd
+split_raw_lines <- function(bytes) {
+  cr <- bytes == as.raw(13)
+  crlf <- cr & c(bytes[-1] == as.raw(10), FALSE)
+  bytes <- bytes[!crlf]
+  bytes[bytes == as.raw(13)] <- as.raw(10)
+  lf <- bytes == as.raw(10)
+  line <- cumsum(c(TRUE, lf[-length(lf)]))
+  vapply(
+    split(bytes, line),
+    \(x) rawToChar(x[x != as.raw(10)]),
+    character(1),
+    USE.NAMES = FALSE
+  )
 }
 
 #' Fail because a file has bytes that are invalid in its encoding
