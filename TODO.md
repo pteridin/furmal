@@ -33,7 +33,7 @@
 - [x] Task 1: Scanning and hashing (`find_functions()`)
 - [x] Task 2: Snapshot files and code archive
 - [x] Task 3: Users and git blame
-- [ ] Task 4: State building (carry-over) and badge
+- [x] Task 4: State building (carry-over) and badge
 - [ ] Task 5: `furmal()` and `furmal_approve()`
 - [ ] Task 6: `furmal_check()` and config
 - [ ] Task 7: `furmal_prune()` and `use_furmal()`
