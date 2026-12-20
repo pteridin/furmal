@@ -300,3 +300,15 @@ test_that("graph_layout places nodes next to their first use", {
   ))
   expect_equal(g$nodes$layer, c(0L, 1L, 2L, 3L, 2L))
 })
+
+test_that("code_calls ignores code that doesn't parse", {
+  expect_equal(code_calls("f(", "f"), character())
+})
+
+test_that("furmal_graph ignores groups without targets", {
+  pipe <- fake_pipeline()
+  pipe$groups <- rbind(pipe$groups, data.frame(group = "gone", name = "x"))
+  g <- furmal_graph(graph_fixture(), no_feedback(), pipe)
+  expect_false("grp:gone" %in% g$nodes$id)
+  expect_true("grp:model" %in% g$nodes$id)
+})

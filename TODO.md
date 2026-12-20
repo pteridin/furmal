@@ -22,6 +22,20 @@
 - [x] CLAUDE.md: jj workflow, dogfooding rules
 - [x] Implementation plan: `docs/superpowers/plans/2026-12-17-furmal-v1.md`
 
+## Phase 3: Pipelines (targets)
+
+- [x] Design: `docs/superpowers/specs/2026-12-20-furmal-pipeline-design.md`
+- [x] Plan: `docs/superpowers/plans/2026-12-20-furmal-pipeline.md`
+- [x] Call graph, chain status, upstream-first review order
+- [x] Reading targets pipelines (network, manifest, `tar_map()` groups)
+- [x] Pipeline view in `furmal_review()` (own SVG, pan/zoom, target panel)
+- [ ] Tobias: try the pipeline view on a real pipeline (pan/zoom/click in
+      the browser)
+- [ ] Later: pipeline graph and lineage in the PDF report
+- [ ] Later: `furmal_check()` reports targets whose lineage is not validated
+- [ ] Later: compare targets' stored function hashes (`tar_meta()`) with the
+      approved versions
+
 ## Later / out of scope for v1
 
 - Classes (S4, R6, R5)

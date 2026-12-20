@@ -1,5 +1,14 @@
 # furmal (development version)
 
+* `furmal_review()` lists functions upstream first (called functions before
+  their callers), suggests the next function whose callees are all
+  verified, and says which unverified functions a function still waits on.
+  Its new pipeline view (`g`) shows how functions call each other as a
+  graph coloured by validation status; in a targets project it adds the
+  pipeline's targets with the status of everything they are built from,
+  folds `tar_map()` groups, and flags code the pipeline uses that furmal
+  does not record. furmal only reads the pipeline, never runs it.
+
 # furmal 0.1.0
 
 * New vignette `vignette("furmal")` walks through the whole cycle, and a

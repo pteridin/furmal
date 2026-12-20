@@ -601,3 +601,27 @@ test_that("the UI has the pipeline toggle", {
   expect_match(ui, "Pipeline", fixed = TRUE)
   expect_match(ui, "fm-graph-pane", fixed = TRUE)
 })
+
+test_that("the back link returns to the calling function", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() g()", "g <- function() 1")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R f")
+    session$setInputs(goto = "R/a.R g")
+    session$setInputs(back = 1)
+    expect_equal(current()$name, "f")
+  })
+})
+
+test_that("chain_note links functions it has no tooltip for", {
+  chain <- data.frame(key = "R/a.R f", chain = "blocked")
+  chain$waits_on <- list("R/a.R g")
+  html <- as.character(chain_note(chain, NULL))
+  expect_match(html, "data-key='R/a.R g'>g()</span>", fixed = TRUE)
+  expect_match(html, "once that is.", fixed = TRUE)
+  expect_null(chain_note(NULL, NULL))
+})
