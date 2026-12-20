@@ -134,10 +134,21 @@ parentheses before the final period: `* \`fun()\` now does X (#12).`
   status (level `"report"`, never blocks), then runs R CMD check
   and covr coverage (uploaded to Codecov, which feeds the README badge), and
   finally builds the source tarball and attaches it to a GitHub release.
-- Release steps: on `main`, `usethis::use_version("minor")` (or `"patch"`/
-  `"major"`), tidy the `NEWS.md` heading, commit, then
-  `git tag v<version> && git push origin main --tags`. Afterwards
-  `usethis::use_dev_version()` to go back to a `.9000` version.
+- Release steps (`main` is protected, so the version changes through a PR):
+  1. On `dev`: `usethis::use_version("minor")` (or `"patch"`/`"major"`),
+     tidy the `NEWS.md` heading, `furmal_prune()`, commit, push, open the PR.
+  2. After it is merged: tag the merge commit on `main` and push the tag,
+     e.g. `jj git fetch`, `jj tag set v<version> -r main` (or
+     `git tag v<version> origin/main`), `git push origin v<version>`. Tags
+     are not affected by branch protection; the release workflow does the
+     rest.
+  3. Back on `dev`: `usethis::use_dev_version()` to go to a `.9000`
+     version, commit, and bring it to `main` with the next PR.
+- Branch protection on `main`: pull requests only (0 approvals), required
+  check `R-CMD-check`, applies to admins, no force pushes or deletion.
+- Codecov uploads (release workflow) don't fail the release
+  (`fail_ci_if_error: false`); a `CODECOV_TOKEN` secret is still needed for
+  uploads to work.
 - `.github/workflows/pkgdown.yaml` — builds the pkgdown site (into `site/`,
   not `docs/`) on every PR and deploys it to the `gh-pages` branch on pushes
   to `main` and on releases. Preview locally with

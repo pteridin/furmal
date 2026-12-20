@@ -103,14 +103,15 @@ jobs:
         shell: Rscript {0}
 
       # Coverage is attributed to main so the README badge (branch=main)
-      # shows the coverage of the latest release.
+      # shows the coverage of the latest release. A failed upload (Codecov
+      # down, no token yet) doesn't block the release.
       - uses: codecov/codecov-action@v5
         with:
           files: ./cobertura.xml
           plugins: noop
           disable_search: true
           override_branch: main
-          fail_ci_if_error: true
+          fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Show testthat output
