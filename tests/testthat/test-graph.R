@@ -292,3 +292,65 @@ test_that("furmal_graph works on a real pipeline", {
   expect_true(has_edge(g, "fn:R/models.R fit_model", "grp:model"))
   expect_true(has_edge(g, "unrec:round_table", "tar:table"))
 })
+
+bare_graph <- function(ids, from = character(), to = character()) {
+  nodes <- data.frame(
+    id = ids,
+    kind = rep("function", length(ids)),
+    label = ids
+  )
+  list(nodes = nodes, edges = data.frame(from = from, to = to))
+}
+
+test_that("graph_layout layers upstream first", {
+  g <- graph_layout(bare_graph(
+    c("f", "g", "h", "t"),
+    from = c("h", "g", "f"),
+    to = c("g", "f", "t")
+  ))
+  expect_equal(g$nodes$layer, c(2L, 1L, 0L, 3L))
+  expect_equal(g$nodes$x, 24 + g$nodes$layer * 210)
+  expect_equal(g$width, 24 * 2 + 3 * 210 + 180)
+  expect_equal(g$height, 24 * 2 + 32)
+})
+
+test_that("graph_layout handles cycles", {
+  g <- graph_layout(bare_graph(
+    c("f", "g", "h"),
+    from = c("f", "g", "g"),
+    to = c("g", "f", "h")
+  ))
+  expect_equal(g$nodes$layer, c(0L, 0L, 1L))
+  expect_equal(sort(g$nodes$row[1:2]), c(0L, 1L))
+})
+
+test_that("graph_layout reduces crossings", {
+  g <- graph_layout(bare_graph(
+    c("a", "b", "c", "d"),
+    from = c("a", "b"),
+    to = c("d", "c")
+  ))
+  expect_lt(g$nodes$row[g$nodes$id == "d"], g$nodes$row[g$nodes$id == "c"])
+  expect_equal(g$nodes$y[g$nodes$id == "d"], 24)
+})
+
+test_that("graph_layout is fast enough for big pipelines", {
+  ids <- paste0("n", 1:200)
+  withr::local_seed(1)
+  from <- character()
+  to <- character()
+  for (i in 2:200) {
+    k <- sample(seq_len(i - 1), min(2, i - 1))
+    from <- c(from, ids[k])
+    to <- c(to, rep(ids[[i]], length(k)))
+  }
+  time <- system.time(g <- graph_layout(bare_graph(ids, from, to)))
+  expect_lt(time[["elapsed"]], 2)
+  expect_false(any(duplicated(paste(g$nodes$layer, g$nodes$row))))
+})
+
+test_that("graph_layout handles an empty graph", {
+  g <- graph_layout(bare_graph(character()))
+  expect_equal(nrow(g$nodes), 0)
+  expect_equal(g$width, 24 * 2 + 180)
+})
