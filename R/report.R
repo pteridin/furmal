@@ -1,6 +1,13 @@
 report_levels <- c("plain", "intermediate", "full")
 
-# Everything the report shows, as plain R data.
+#' Everything the report shows, as plain R data
+#'
+#' @param path Path to the project root.
+#' @param snapshot Snapshot number, or `NULL` for the latest.
+#' @param verbose_level `"plain"`, `"intermediate"` or `"full"`.
+#' @returns A list with the project, snapshot, summary, functions and (by
+#'   level) code.
+#' @noRd
 report_data <- function(path, snapshot = NULL, verbose_level = "plain") {
   numbers <- snapshot_numbers(path)
   if (length(numbers) == 0) {
@@ -151,6 +158,11 @@ furmal_report <- function(
   invisible(output_file)
 }
 
+#' Fail unless the quarto package and Quarto CLI >= 1.4 are available
+#'
+#' @param call Calling environment, for error messages.
+#' @returns Nothing.
+#' @noRd
 check_quarto <- function(call = parent.frame()) {
   if (!requireNamespace("quarto", quietly = TRUE)) {
     cli::cli_abort(
@@ -173,7 +185,12 @@ check_quarto <- function(call = parent.frame()) {
   }
 }
 
-# The report document: the shipped template filled with Markdown.
+#' The report document
+#'
+#' @param data Result of `report_data()`.
+#' @returns The shipped template `inst/report/report.qmd` filled with
+#'   Markdown, as a string.
+#' @noRd
 report_qmd <- function(data) {
   template <- readLines(
     system.file("report", "report.qmd", package = "furmal"),
@@ -197,20 +214,40 @@ report_qmd <- function(data) {
   template
 }
 
+#' Escape double quotes for a YAML string
+#'
+#' @param x A string.
+#' @returns `x`, escaped.
+#' @noRd
 yaml_escape <- function(x) {
   gsub("\"", "\\\\\"", x)
 }
 
+#' Escape Markdown special characters
+#'
+#' @param x A string.
+#' @returns `x`, escaped.
+#' @noRd
 md_escape <- function(x) {
   gsub("([\\\\`*_\\[\\]#<>|$@])", "\\\\\\1", x, perl = TRUE)
 }
 
+#' Inline Markdown code that may contain backticks
+#'
+#' @param x A string.
+#' @returns `x` in enough backticks.
+#' @noRd
 md_code <- function(x) {
   ticks <- strrep("`", max_backtick_run(x) + 1)
   pad <- if (grepl("`", x, fixed = TRUE)) " " else ""
   paste0(ticks, pad, x, pad, ticks)
 }
 
+#' A Typst string literal
+#'
+#' @param x A string.
+#' @returns `x`, quoted and escaped.
+#' @noRd
 typst_string <- function(x) {
   x <- gsub("\\", "\\\\", x, fixed = TRUE)
   x <- gsub("\"", "\\\"", x, fixed = TRUE)
@@ -218,8 +255,14 @@ typst_string <- function(x) {
   paste0("\"", x, "\"")
 }
 
-# A raw Typst table. `code` names the columns shown in monospace; `widths`
-# is a Typst column specification such as "(auto, 1fr)".
+#' A raw Typst table
+#'
+#' @param df A data.frame.
+#' @param code Names of the columns shown in monospace.
+#' @param widths A Typst column specification such as `"(auto, 1fr)"`, or
+#'   `NULL` for all `auto`.
+#' @returns Markdown lines with a raw Typst block.
+#' @noRd
 typst_table <- function(df, code = character(), widths = NULL) {
   widths <- widths %||%
     paste0("(", paste(rep("auto", ncol(df)), collapse = ", "), ")")
@@ -260,10 +303,20 @@ typst_table <- function(df, code = character(), widths = NULL) {
   )
 }
 
+#' Replace missing values with a dash
+#'
+#' @param x A character vector.
+#' @returns `x` with `NA` and `""` replaced by an en dash.
+#' @noRd
 or_dash <- function(x) {
   ifelse(is.na(x) | x == "", "\u2013", x)
 }
 
+#' The Markdown body of the report
+#'
+#' @param data Result of `report_data()`.
+#' @returns Markdown as a string.
+#' @noRd
 report_body <- function(data) {
   s <- data$summary
   statement <- sprintf(
@@ -377,6 +430,11 @@ report_body <- function(data) {
   paste(out, collapse = "\n")
 }
 
+#' Longest run of backticks in a string
+#'
+#' @param x A string.
+#' @returns An integer.
+#' @noRd
 max_backtick_run <- function(x) {
   runs <- regmatches(x, gregexpr("`+", x))[[1]]
   if (length(runs) == 0) 0L else max(nchar(runs))

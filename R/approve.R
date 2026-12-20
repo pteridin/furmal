@@ -43,7 +43,15 @@ furmal_approve <- function(
   approve_rows(path, fns, rows, by)
 }
 
-# Indices of the rows in `fns` selected by names and/or file.
+#' Select functions by name and/or file
+#'
+#' @param fns Functions table.
+#' @param fn Function names, or `NULL` for all functions (in `file`).
+#' @param file A file relative to the project root, or `NULL` for all files.
+#' @param call Calling environment, for error messages.
+#' @returns Row indices of `fns`. Fails for unknown names, an empty `file`, or
+#'   names defined in several files when `file` is `NULL`.
+#' @noRd
 select_functions <- function(fns, fn, file, call = parent.frame()) {
   in_file <- if (is.null(file)) {
     rep(TRUE, nrow(fns))
@@ -81,7 +89,18 @@ select_functions <- function(fns, fn, file, call = parent.frame()) {
   rows
 }
 
-# Approves the hashes of `fns[rows, ]` and records the new state.
+#' Approve functions and record the new state
+#'
+#' Marks every function sharing a hash with `fns[rows, ]` as verified by `by`,
+#' warns about self-approvals and writes a snapshot via `record_state()`.
+#'
+#' @param path Path to the project root.
+#' @param fns Current functions table, from `build_state()`.
+#' @param rows Row indices of `fns` to approve.
+#' @param by Name of the reviewer.
+#' @param now Time of the approval.
+#' @returns The snapshot number, invisibly.
+#' @noRd
 approve_rows <- function(path, fns, rows, by, now = Sys.time()) {
   target <- fns[rows, , drop = FALSE]
   needed <- !(target$verified & target$verified_by %in% by)

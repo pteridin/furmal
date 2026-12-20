@@ -1,8 +1,12 @@
 # The current state: scanned functions plus their status, carried over by
 # hash from the newest snapshot that contains the same hash.
 
-# All recorded entries across snapshots, newest snapshot first, with a
-# `snapshot` column.
+#' All recorded entries across snapshots
+#'
+#' @param path Path to the project root.
+#' @returns A data.frame of all snapshot entries, newest snapshot first, with
+#'   a `snapshot` column.
+#' @noRd
 snapshot_history <- function(path) {
   numbers <- rev(snapshot_numbers(path))
   entries <- lapply(numbers, function(n) {
@@ -15,6 +19,18 @@ snapshot_history <- function(path) {
   do.call(rbind, c(list(empty), entries))
 }
 
+#' The current state of all functions
+#'
+#' Scans `R/` and carries implementer and approval over by hash from the
+#' newest snapshot containing the same hash.
+#'
+#' @param path Path to the project root.
+#' @param implementer Implementer for new code, or `NULL` to use `git blame`
+#'   (then the current user).
+#' @param history All recorded entries, or `NULL` to read them.
+#' @returns The functions table with `implementer`, `verified`,
+#'   `verified_by` and `verified_at`.
+#' @noRd
 build_state <- function(path, implementer = NULL, history = NULL) {
   fns <- find_functions(path)
   if (is.null(history)) {

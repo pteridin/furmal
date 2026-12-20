@@ -1,7 +1,12 @@
 # Scanning R/ for top-level function definitions and hashing them.
-#
-# Returns the "functions table": a data.frame with one row per definition and
-# the columns name, file, line, end_line, hash, code, sorted by file and line.
+
+#' Find and hash all top-level function definitions in `R/`
+#'
+#' @param path Path to the project root.
+#' @returns The functions table: a data.frame with one row per definition and
+#'   columns `name`, `file`, `line`, `end_line`, `hash` and `code`, sorted by
+#'   file and line. Warns about names defined more than once.
+#' @noRd
 find_functions <- function(path) {
   r_dir <- file.path(path, "R")
   if (!dir.exists(r_dir)) {
@@ -23,6 +28,10 @@ find_functions <- function(path) {
   fns
 }
 
+#' An empty functions table
+#'
+#' @returns A data.frame with no rows.
+#' @noRd
 empty_functions <- function() {
   data.frame(
     name = character(),
@@ -34,7 +43,12 @@ empty_functions <- function() {
   )
 }
 
-# `file` is relative to `path`, with `/` separators.
+#' Find and hash the function definitions in one file
+#'
+#' @param path Path to the project root.
+#' @param file File relative to `path`, with `/` separators.
+#' @returns A functions table, as from `find_functions()`.
+#' @noRd
 scan_file <- function(path, file) {
   lines <- readLines(file.path(path, file), encoding = "UTF-8", warn = FALSE)
   parsed <- tryCatch(
@@ -80,9 +94,15 @@ scan_file <- function(path, file) {
   do.call(rbind, c(list(empty_functions()), rows))
 }
 
-# If `expr` is `name <- function(...)`, `name = function(...)` or
-# `(function(...)) -> name` (parentheses allowed around the function), returns
-# list(name, srcref of the function expression), otherwise NULL.
+#' Recognise a function definition
+#'
+#' Handles `name <- function(...)`, `name = function(...)` and
+#' `(function(...)) -> name`, with parentheses allowed around the function.
+#'
+#' @param expr A top-level expression.
+#' @returns `list(name, srcref)` with the srcref of the function expression,
+#'   or `NULL` when `expr` is not a definition.
+#' @noRd
 as_definition <- function(expr) {
   if (!is.call(expr) || length(expr) != 3) {
     return(NULL)
@@ -108,8 +128,15 @@ as_definition <- function(expr) {
   list(name = as.character(expr[[2]]), srcref = srcref)
 }
 
-# Hash of the terminal, non-comment tokens within `srcref`.
-# Changing this changes every hash ever recorded (see `hash_version`).
+#' Hash of a function's code
+#'
+#' Hashes the terminal, non-comment tokens within `srcref`. Changing this
+#' changes every hash ever recorded (see `hash_version`).
+#'
+#' @param pd Parse data of the file's terminal, non-comment tokens.
+#' @param srcref Srcref of the function expression.
+#' @returns The hash as a string.
+#' @noRd
 hash_tokens <- function(pd, srcref) {
   start <- srcref[[1]] * 1e6 + srcref[[5]]
   end <- srcref[[3]] * 1e6 + srcref[[6]]

@@ -1,10 +1,24 @@
 # Small internal helpers.
 
-# Base R has `%||%` only from R 4.4.0.
+#' Default for `NULL`
+#'
+#' Base R has `%||%` only from R 4.4.0.
+#'
+#' @param x,y Any values.
+#' @returns `y` if `x` is `NULL`, else `x`.
+#' @noRd
 `%||%` <- function(x, y) {
   if (is.null(x)) y else x
 }
 
+#' Fail unless an argument is a single non-empty string
+#'
+#' @param x The value.
+#' @param allow_null Whether `NULL` is allowed too.
+#' @param arg Name of the argument, for the message.
+#' @param call Calling environment, for the message.
+#' @returns `x`, invisibly.
+#' @noRd
 check_string <- function(
   x,
   allow_null = FALSE,
@@ -23,6 +37,13 @@ check_string <- function(
   invisible(x)
 }
 
+#' Check and normalise a project path
+#'
+#' @param path The path; must be an existing folder.
+#' @param arg Name of the argument, for messages.
+#' @param call Calling environment, for messages.
+#' @returns The normalised path.
+#' @noRd
 check_project <- function(path, arg = "path", call = parent.frame()) {
   check_string(path, arg = arg, call = call)
   if (!dir.exists(path)) {
@@ -31,6 +52,11 @@ check_project <- function(path, arg = "path", call = parent.frame()) {
   normalizePath(path, winslash = "/")
 }
 
+#' An argument expression as text
+#'
+#' @param expr A quoted expression, from [substitute()].
+#' @returns A string.
+#' @noRd
 rlang_arg <- function(expr) {
   paste(deparse(expr), collapse = "")
 }

@@ -1,5 +1,11 @@
 ci_levels <- c("report", "strict", "four-eyes")
 
+#' Read `.furmal/config.yaml`
+#'
+#' @param path Path to the project root.
+#' @returns The config as a list, with defaults (`ci_level = "report"`) for
+#'   missing entries.
+#' @noRd
 read_config <- function(path) {
   defaults <- list(ci_level = "report")
   file <- file.path(furmal_dir(path), "config.yaml")

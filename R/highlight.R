@@ -23,10 +23,18 @@ token_classes <- c(
   SYMBOL_SUB = "fm-t-arg"
 )
 
-# Highlighted tokens of `code`, one data.frame per line of `code` with the
-# columns start and end (character positions in the line), class (CSS class)
-# and target (row of `targets` the token links to, or NA). Calls are linked
-# when their name is in `targets$name` and they are not `pkg::` calls.
+#' Syntax-highlight code token by token
+#'
+#' Calls are linked when their name is in `targets$name` and they are not
+#' `pkg::` calls.
+#'
+#' @param code Code as a string.
+#' @param targets Functions calls can link to, from `call_targets()`.
+#' @returns A list with one data.frame per line of `code`, with columns
+#'   `start` and `end` (character positions in the line), `class` (CSS class)
+#'   and `target` (row of `targets` the token links to, or `NA`). Lines are
+#'   left plain when `code` doesn't parse.
+#' @noRd
 highlight_tokens <- function(code, targets = NULL) {
   lines <- split_lines(code)
   out <- rep(list(empty_tokens()), length(lines))
@@ -75,6 +83,10 @@ highlight_tokens <- function(code, targets = NULL) {
   out
 }
 
+#' An empty token table, as from `highlight_tokens()`
+#'
+#' @returns A data.frame with no rows.
+#' @noRd
 empty_tokens <- function() {
   data.frame(
     start = integer(),
@@ -84,7 +96,12 @@ empty_tokens <- function() {
   )
 }
 
-# Terminal tokens of `code` in reading order, or NULL if it doesn't parse.
+#' Terminal tokens of code in reading order
+#'
+#' @param code Code as a string.
+#' @returns Parse data of the terminal tokens, or `NULL` if `code` doesn't
+#'   parse.
+#' @noRd
 terminal_tokens <- function(code) {
   pd <- tryCatch(
     utils::getParseData(parse(text = code, keep.source = TRUE)),
@@ -97,8 +114,12 @@ terminal_tokens <- function(code) {
   pd[order(pd$line1, pd$col1), , drop = FALSE]
 }
 
-# The parser's column of each character of `line` (tabs advance to the next
-# multiple of 8).
+#' The parser's column of each character of a line
+#'
+#' @param line A line of code.
+#' @returns An integer vector; tabs advance to the next multiple of 8, as in
+#'   [utils::getParseData()].
+#' @noRd
 char_cols <- function(line) {
   chars <- strsplit(line, "")[[1]]
   cols <- integer(length(chars))
@@ -114,9 +135,17 @@ char_cols <- function(line) {
   cols
 }
 
-# One line as HTML: `tokens` (from highlight_tokens()) become spans, linked
-# tokens carry `data-key` and `data-tip` from `targets`, and characters
-# `mark[1]` to `mark[2]` get `mark_class` (the changed part of a line).
+#' One line of code as HTML
+#'
+#' @param text The line.
+#' @param tokens Its tokens, from `highlight_tokens()`.
+#' @param targets Functions calls link to; linked tokens carry `data-key` and
+#'   `data-tip`.
+#' @param mark Character range `c(from, to)` to mark, or `NULL`.
+#' @param mark_class CSS class of the marked range (the changed part of a
+#'   line).
+#' @returns HTML as a string.
+#' @noRd
 highlight_line <- function(
   text,
   tokens,
@@ -182,10 +211,17 @@ highlight_line <- function(
   paste(parts, collapse = "")
 }
 
-# The functions calls can link to: one per name (the first definition), with
-# key ("file name"), status ("ok", "todo" or "bad" when rejected) and the
-# tooltip HTML.
-call_targets <- function(fns, feedback) {
+#' The functions calls can link to
+#'
+#' @param fns Functions table.
+#' @param feedback Review feedback, from `feedback_read()`.
+#' @param docs Roxygen lines by key, from `docs_read()`, for the titles in the
+#'   tooltips.
+#' @returns A data.frame with one row per name (the first definition) and
+#'   columns `name`, `key` (`"file name"`), `status` (`"ok"`, `"todo"` or
+#'   `"bad"` when rejected) and `tip` (tooltip HTML).
+#' @noRd
+call_targets <- function(fns, feedback, docs = NULL) {
   fns <- fns[!duplicated(fns$name), , drop = FALSE]
   status <- ifelse(
     fns$verified,
@@ -194,7 +230,11 @@ call_targets <- function(fns, feedback) {
   )
   tip <- vapply(
     seq_len(nrow(fns)),
-    \(i) call_tip(fns[i, , drop = FALSE], status[[i]], feedback),
+    function(i) {
+      doc <- docs[[paste(fns$file[[i]], fns$name[[i]])]]
+      title <- if (length(doc) > 0) roxygen_parse(doc)$title
+      call_tip(fns[i, , drop = FALSE], status[[i]], feedback, title)
+    },
     character(1)
   )
   data.frame(
@@ -205,7 +245,16 @@ call_targets <- function(fns, feedback) {
   )
 }
 
-call_tip <- function(fn, status, feedback) {
+#' Tooltip HTML for a linked call
+#'
+#' @param fn One row of the functions table.
+#' @param status `"ok"`, `"todo"` or `"bad"`.
+#' @param feedback Review feedback; the latest note is shown for `"bad"`.
+#' @param title Title of its roxygen docs, or `NULL`.
+#' @returns HTML as a string: signature, title, location, status and
+#'   implementer.
+#' @noRd
+call_tip <- function(fn, status, feedback, title = NULL) {
   state <- switch(
     status,
     ok = sprintf(
@@ -226,7 +275,11 @@ call_tip <- function(fn, status, feedback) {
   paste0(
     "<div class='fm-tip-sig'>",
     html_escape(fn_signature(fn$name, fn$code)),
-    "</div><div class='fm-tip-loc'>",
+    "</div>",
+    if (!is.null(title)) {
+      paste0("<div class='fm-tip-title'>", md_inline(title), "</div>")
+    },
+    "<div class='fm-tip-loc'>",
     html_escape(fn$file),
     ":",
     fn$line,
@@ -240,8 +293,13 @@ call_tip <- function(fn, status, feedback) {
   )
 }
 
-# `name(formals)` from the code of a function, without comments and with
-# whitespace squeezed; `name(...)` when the code can't be read.
+#' Signature of a function
+#'
+#' @param name Function name.
+#' @param code Code of the function.
+#' @returns `name(formals)`, without comments and with whitespace squeezed;
+#'   `name(...)` when the code can't be read.
+#' @noRd
 fn_signature <- function(name, code) {
   fallback <- paste0(name, "(...)")
   pd <- terminal_tokens(code)
@@ -292,6 +350,12 @@ fn_signature <- function(name, code) {
   truncate_text(paste0(name, args), 120)
 }
 
+#' Shorten text with an ellipsis
+#'
+#' @param x A string.
+#' @param n Maximum number of characters.
+#' @returns `x`, cut to `n` characters.
+#' @noRd
 truncate_text <- function(x, n = 140) {
   if (nchar(x) > n) paste0(substr(x, 1, n - 1), "\u2026") else x
 }

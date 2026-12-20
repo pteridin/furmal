@@ -45,6 +45,8 @@
 - [x] `furmal_review()`: list filter (all / to review / verified, default
       all), name search, syntax highlighting with linked calls (hover info,
       click to jump, `b` back)
+- [x] Roxygen blocks (`@noRd`) on every internal function; `furmal_review()`
+      shows each function's roxygen docs above the code
 - [ ] Tobias: first QA pass over furmal's own functions with
       `furmal_review()` (also checks the RStudio jump/focus behaviour)
 

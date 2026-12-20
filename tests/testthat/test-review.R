@@ -236,6 +236,19 @@ test_that("furmal_review validates its arguments", {
   )
 })
 
+test_that("the detail panel shows the roxygen docs", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("#' Say one", "#' @noRd", "f <- function() 1")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_match(output$detail$html, "fm-doc-title'>Say one", fixed = TRUE)
+  })
+})
+
 test_that("the wizard says when no function matches the search", {
   skip_if_not_installed("shiny")
   p <- local_review_project()

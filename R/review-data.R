@@ -1,8 +1,12 @@
 # Data behind the review wizard.
 
-# The functions listed in the wizard, in file/line order: all of them, the
-# unverified ones ("todo") or the verified ones, whose name contains `search`
-# (ignoring case).
+#' The functions listed in the review wizard
+#'
+#' @param fns Functions table, in file/line order.
+#' @param show `"all"`, `"todo"` (unverified) or `"verified"`.
+#' @param search Text the name must contain, ignoring case.
+#' @returns The selected rows of `fns`.
+#' @noRd
 review_queue <- function(
   fns,
   show = c("all", "todo", "verified"),
@@ -22,9 +26,17 @@ review_queue <- function(
   fns[keep, , drop = FALSE]
 }
 
-# The version to compare a function with: the newest recorded version with
-# the same name (preferring the same file) and a different hash, preferring
-# an approved one. Returns NULL when there is none.
+#' The version to compare a function with
+#'
+#' The newest recorded version with the same name (preferring the same file)
+#' and a different hash, preferring an approved one.
+#'
+#' @param path Path to the project root.
+#' @param fn One row of the functions table.
+#' @param history All recorded entries, from `snapshot_history()`.
+#' @returns A list with `hash`, `code`, `snapshot`, `verified`, `verified_by`
+#'   and `verified_at`, or `NULL` when there is none.
+#' @noRd
 previous_version <- function(path, fn, history) {
   cand <- history[
     history$name == fn$name & history$hash != fn$hash,
@@ -47,7 +59,16 @@ previous_version <- function(path, fn, history) {
   )
 }
 
-# Opens `file` (relative to `path`) at `line` in the IDE.
+#' Open a file at a line in the IDE
+#'
+#' Uses option `furmal.open_file` if set, then rstudioapi, then
+#' [utils::file.edit()].
+#'
+#' @param path Path to the project root.
+#' @param file File relative to `path`.
+#' @param line Line number.
+#' @returns `TRUE`, invisibly.
+#' @noRd
 open_in_editor <- function(path, file, line) {
   full <- file.path(path, file)
   opener <- getOption("furmal.open_file")

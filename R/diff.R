@@ -1,8 +1,12 @@
 # Line-based side-by-side diff of two versions of a function.
 
-# Returns a data.frame with one row per display line: `type` ("equal",
-# "change", "delete", "insert"), line numbers and text on both sides (NA where
-# a side has no line).
+#' Line-based side-by-side diff of two versions of a function
+#'
+#' @param old,new Code as a string (or `NA` for no code).
+#' @returns A data.frame with one row per display line: `type` (`"equal"`,
+#'   `"change"`, `"delete"` or `"insert"`), `old_line`, `old_text`, `new_line`
+#'   and `new_text` (`NA` where a side has no line).
+#' @noRd
 diff_lines <- function(old, new) {
   old <- split_lines(old)
   new <- split_lines(new)
@@ -63,6 +67,11 @@ diff_lines <- function(old, new) {
   out
 }
 
+#' Split code into lines
+#'
+#' @param x Character vector, or `NA`.
+#' @returns A character vector with one element per line; empty for `NA`.
+#' @noRd
 split_lines <- function(x) {
   if (length(x) == 0 || all(is.na(x))) {
     return(character())
@@ -70,8 +79,12 @@ split_lines <- function(x) {
   unlist(strsplit(paste(x, collapse = "\n"), "\n", fixed = TRUE))
 }
 
-# Edit script from a longest common subsequence: a list of
-# c(op, old_index, new_index) with op "=", "-" or "+".
+#' Edit script from a longest common subsequence
+#'
+#' @param old,new Character vectors of lines.
+#' @returns A list of `list(op, old_index, new_index)` with `op` `"="`, `"-"`
+#'   or `"+"`.
+#' @noRd
 lcs_ops <- function(old, new) {
   n <- length(old)
   m <- length(new)
@@ -106,8 +119,12 @@ lcs_ops <- function(old, new) {
   ops[seq_len(k)]
 }
 
-# Splits two changed lines into common prefix, differing middle and common
-# suffix, so the middle can be highlighted.
+#' Split two changed lines into common and differing parts
+#'
+#' @param old,new The two lines.
+#' @returns A list with `old` and `new`, each a character vector with
+#'   `prefix`, `middle` and `suffix`, so the middle can be highlighted.
+#' @noRd
 inline_change <- function(old, new) {
   a <- strsplit(old, "")[[1]]
   b <- strsplit(new, "")[[1]]

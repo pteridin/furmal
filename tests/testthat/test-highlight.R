@@ -82,11 +82,14 @@ test_that("call_targets gives each function a status and a tip", {
     at = "2026-12-20T11:00:00Z",
     note = "Use <- here."
   )
-  t <- call_targets(fns, fb)
+  docs <- list("R/a.R f" = c("Add **y**", "", "@noRd"))
+  t <- call_targets(fns, fb, docs)
   expect_equal(t$key, c("R/a.R f", "R/a.R g", "R/a.R h"))
   expect_equal(t$status, c("ok", "todo", "bad"))
   expect_match(t$tip[[1]], "f(x, y = 2)", fixed = TRUE)
   expect_match(t$tip[[1]], "verified by Tobias", fixed = TRUE)
+  expect_match(t$tip[[1]], "fm-tip-title'>Add <strong>y</strong>", fixed = TRUE)
+  expect_no_match(t$tip[[2]], "fm-tip-title", fixed = TRUE)
   expect_match(t$tip[[2]], "implemented by Claude", fixed = TRUE)
   expect_match(t$tip[[3]], "h(z)", fixed = TRUE)
   expect_match(t$tip[[3]], "Use &lt;- here.", fixed = TRUE)

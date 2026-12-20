@@ -27,8 +27,16 @@ furmal <- function(path = here::here(), implementer = NULL) {
   invisible(drop_internal_cols(fns))
 }
 
-# Writes a snapshot, the code archive and the badge when `fns` differs from
-# the latest snapshot. Returns list(n = snapshot number, written = lgl).
+#' Record the state of all functions
+#'
+#' Writes a snapshot when `fns` differs from the latest one, and always
+#' updates the code archive and the badge.
+#'
+#' @param path Path to the project root.
+#' @param fns Functions table, from `build_state()`.
+#' @param created_by Name recorded as the snapshot's creator.
+#' @returns `list(n = snapshot number, written = TRUE/FALSE)`.
+#' @noRd
 record_state <- function(path, fns, created_by = current_user(path)) {
   latest <- snapshot_latest(path)
   written <- !same_functions(fns, latest)
@@ -43,6 +51,12 @@ record_state <- function(path, fns, created_by = current_user(path)) {
   list(n = as.integer(n), written = written)
 }
 
+#' Tell the user what `furmal()` recorded
+#'
+#' @param fns Functions table.
+#' @param n Result of `record_state()`.
+#' @returns Nothing; prints messages listing up to 20 unverified functions.
+#' @noRd
 report_state <- function(fns, n) {
   s <- summarise_functions(fns)
   status <- "{s$verified}/{s$functions} function{?s} verified"
@@ -72,6 +86,11 @@ report_state <- function(fns, n) {
   }
 }
 
+#' Drop columns used only internally
+#'
+#' @param fns Functions table.
+#' @returns `fns` without `code` and `end_line`.
+#' @noRd
 drop_internal_cols <- function(fns) {
   fns[setdiff(names(fns), c("code", "end_line"))]
 }

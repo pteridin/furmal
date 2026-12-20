@@ -1,5 +1,13 @@
 # A static, shields-style SVG badge: "furmal | 12/15 verified".
 
+#' A shields-style SVG badge
+#'
+#' Green when all functions are verified, red when none is, yellow otherwise.
+#'
+#' @param n_verified Number of verified functions.
+#' @param n_total Number of functions.
+#' @returns The SVG as a string, reading "furmal | n/m verified".
+#' @noRd
 badge_svg <- function(n_verified, n_total) {
   label <- "furmal"
   message <- paste0(n_verified, "/", n_total, " verified")
@@ -45,6 +53,12 @@ badge_svg <- function(n_verified, n_total) {
   )
 }
 
+#' Write the badge to `.furmal/badge.svg`
+#'
+#' @param path Path to the project root.
+#' @param n_verified,n_total See `badge_svg()`.
+#' @returns The path of the badge file, invisibly.
+#' @noRd
 write_badge <- function(path, n_verified, n_total) {
   dir.create(furmal_dir(path), showWarnings = FALSE)
   file <- file.path(furmal_dir(path), "badge.svg")

@@ -86,7 +86,11 @@ furmal_review <- function(
   invisible()
 }
 
-# Opens a URL in the system browser (not an IDE viewer pane).
+#' Open a URL in the system browser (not an IDE viewer pane)
+#'
+#' @param url The URL.
+#' @returns Nothing useful.
+#' @noRd
 open_external <- function(url) {
   sys <- Sys.info()[["sysname"]]
   if (sys == "Darwin") {
@@ -98,10 +102,22 @@ open_external <- function(url) {
   }
 }
 
+#' The review wizard as a Shiny app
+#'
+#' @param path Path to the project root.
+#' @param by Name of the reviewer.
+#' @returns A Shiny app object.
+#' @noRd
 review_app <- function(path, by) {
   shiny::shinyApp(ui = review_ui(path, by), server = review_server(path, by))
 }
 
+#' UI of the review wizard
+#'
+#' @param path Path to the project root.
+#' @param by Name of the reviewer.
+#' @returns A Shiny UI.
+#' @noRd
 review_ui <- function(path, by) {
   shiny::bootstrapPage(
     title = paste("furmal review:", basename(path)),
@@ -198,6 +214,11 @@ review_ui <- function(path, by) {
   )
 }
 
+#' Which functions the wizard lists at the start
+#'
+#' @returns Option `furmal.review_show` if it is `"all"`, `"todo"` or
+#'   `"verified"`, else `"all"`.
+#' @noRd
 review_show_default <- function() {
   show <- getOption("furmal.review_show", "all")
   if (!is.character(show) || !show[[1]] %in% c("all", "todo", "verified")) {
@@ -206,6 +227,12 @@ review_show_default <- function() {
   show[[1]]
 }
 
+#' Server of the review wizard
+#'
+#' @param path Path to the project root.
+#' @param by Name of the reviewer.
+#' @returns A Shiny server function.
+#' @noRd
 review_server <- function(path, by) {
   function(input, output, session) {
     state <- shiny::reactiveVal(build_state(path))
@@ -230,7 +257,8 @@ review_server <- function(path, by) {
       feedback(feedback_read(path))
     }
     queue <- shiny::reactive(review_queue(state(), show(), search()))
-    targets <- shiny::reactive(call_targets(state(), feedback()))
+    docs <- shiny::reactive(docs_read(path, state()))
+    targets <- shiny::reactive(call_targets(state(), feedback(), docs()))
     keys_of <- \(q) paste(q$file, q$name)
     cur_index <- shiny::reactive({
       q <- queue()
@@ -519,15 +547,33 @@ review_server <- function(path, by) {
       fb <- fb[fb$name == fn$name | fb$hash == fn$hash, , drop = FALSE]
       t <- trail()
       back <- if (length(t) > 0) sub(".* ", "", t[[length(t)]])
-      review_detail(fn, prev, fb, by, targets(), back)
+      doc <- docs()[[keys_of(fn)]]
+      review_detail(fn, prev, fb, by, targets(), back, doc)
     })
   }
 }
 
-# The detail panel for one function. `targets` are the functions calls link
-# to (see call_targets()); `back` is the name of the function the reviewer
-# came from by following a call, if any.
-review_detail <- function(fn, prev, feedback, by, targets = NULL, back = NULL) {
+#' The detail panel for one function
+#'
+#' @param fn One row of the functions table.
+#' @param prev The version to compare with, from `previous_version()`.
+#' @param feedback Feedback about this function.
+#' @param by Name of the reviewer.
+#' @param targets Functions calls link to, from `call_targets()`.
+#' @param back Name of the function the reviewer came from by following a
+#'   call, or `NULL`.
+#' @param doc Roxygen lines of the function, from `docs_read()`.
+#' @returns A Shiny tag.
+#' @noRd
+review_detail <- function(
+  fn,
+  prev,
+  feedback,
+  by,
+  targets = NULL,
+  back = NULL,
+  doc = character()
+) {
   tags <- shiny::tags
   status <- if (fn$verified) {
     tags$span(
@@ -623,6 +669,7 @@ review_detail <- function(fn, prev, feedback, by, targets = NULL, back = NULL) {
     ),
     own,
     notes,
+    shiny::HTML(docs_html(doc, targets)),
     tags$div(class = "fm-caption", caption),
     shiny::HTML(diff_html(
       old_code,
@@ -633,9 +680,16 @@ review_detail <- function(fn, prev, feedback, by, targets = NULL, back = NULL) {
   )
 }
 
-# Side-by-side diff as an HTML table, syntax highlighted, with calls to
-# `targets` linked (see highlight.R). Line numbers of the current code are
-# file line numbers (starting at `first_line`) and open the file when clicked.
+#' Side-by-side diff as an HTML table
+#'
+#' Syntax highlighted, with calls to `targets` linked.
+#'
+#' @param old,new Code as a string (`NA` for a new function).
+#' @param first_line File line number of the first line of `new`; line numbers
+#'   of the current code open the file when clicked.
+#' @param targets Functions calls link to, from `call_targets()`.
+#' @returns HTML as a string.
+#' @noRd
 diff_html <- function(old, new, first_line = 1L, targets = NULL) {
   d <- diff_lines(old, new)
   new_no <- ifelse(is.na(d$new_line), NA, d$new_line + first_line - 1L)
@@ -715,6 +769,11 @@ diff_html <- function(old, new, first_line = 1L, targets = NULL) {
   )
 }
 
+#' Escape text for HTML
+#'
+#' @param x A character vector.
+#' @returns `x` with `& < > " '` escaped.
+#' @noRd
 html_escape <- function(x) {
   x <- gsub("&", "&amp;", x, fixed = TRUE)
   x <- gsub("<", "&lt;", x, fixed = TRUE)
@@ -931,6 +990,31 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
 .fm-done { padding: 40px; text-align: center; color: var(--fm-muted); }
 .fm-done h2 { color: var(--fm-ok); }
 .fm-done h2.fm-none { color: var(--fm-muted); }
+.fm-doc { margin: 10px 0 4px; padding: 8px 12px; border-radius: 6px;
+  border: 1px solid var(--fm-border); background: var(--fm-panel);
+  font-size: 13px; }
+.fm-doc > summary { cursor: pointer; color: var(--fm-muted); font-size: 11.5px;
+  text-transform: uppercase; letter-spacing: .05em; }
+.fm-doc[open] > summary { margin-bottom: 6px; }
+.fm-doc-none { color: var(--fm-muted); font-style: italic; }
+.fm-chip { margin-left: 8px; padding: 0 6px; border-radius: 8px;
+  border: 1px solid var(--fm-border); text-transform: none; letter-spacing: 0; }
+.fm-doc-title { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+.fm-doc p { margin: 0 0 6px; }
+.fm-doc ul { margin: 0 0 6px; padding-left: 20px; }
+.fm-doc code { font-size: 12px; padding: 0 3px; border-radius: 3px;
+  background: var(--fm-bg); color: inherit; }
+.fm-doc-sec { margin-top: 6px; }
+.fm-doc-h { font-size: 11.5px; color: var(--fm-muted); text-transform: uppercase;
+  letter-spacing: .05em; margin-bottom: 2px; }
+.fm-doc-params { border-collapse: collapse; }
+.fm-doc-params td { padding: 1px 12px 1px 0; vertical-align: top; }
+.fm-doc-arg { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap; }
+.fm-doc-ex { margin: 0; padding: 6px 8px; background: var(--fm-bg);
+  border: none; border-radius: 4px; color: var(--fm-text);
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.fm-tip-title { margin: 2px 0; }
 .fm-back { display: inline-block; margin-bottom: 6px; font-size: 12.5px;
   color: var(--fm-accent); }
 .fm-t-kw { color: var(--fm-t-kw); }

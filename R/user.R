@@ -1,10 +1,19 @@
 # Who is running furmal, and who wrote a function (from git blame).
 
+#' Is git installed?
+#'
+#' @returns `TRUE` or `FALSE`.
+#' @noRd
 git_available <- function() {
   nzchar(Sys.which("git"))
 }
 
-# Runs git in `path`; returns stdout lines, or NULL on any failure.
+#' Run git in a folder
+#'
+#' @param path Folder to run git in.
+#' @param args Arguments to git.
+#' @returns The lines git printed, or `NULL` on any failure.
+#' @noRd
 git_lines <- function(path, args) {
   if (!git_available()) {
     return(NULL)
@@ -25,6 +34,11 @@ git_lines <- function(path, args) {
   out
 }
 
+#' Name of the current user
+#'
+#' @param path Path to the project root.
+#' @returns Option `furmal.user`, else git `user.name`, else the system user.
+#' @noRd
 current_user <- function(path) {
   user <- getOption("furmal.user")
   if (is.character(user) && length(user) == 1 && nzchar(user)) {
@@ -37,9 +51,15 @@ current_user <- function(path) {
   Sys.info()[["user"]]
 }
 
-# Author of most of the lines `line`..`end_line` of `file` (relative to
-# `path`), or NA when git blame is not available for it. Uncommitted lines
-# count as the current user.
+#' Author of most lines of a function, from git blame
+#'
+#' Uncommitted lines count as the current user.
+#'
+#' @param path Path to the project root.
+#' @param file File relative to `path`.
+#' @param line,end_line Line range of the function.
+#' @returns The author's name, or `NA` when git blame is not available for it.
+#' @noRd
 blame_author <- function(path, file, line, end_line) {
   out <- git_lines(
     path,

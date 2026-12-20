@@ -91,7 +91,10 @@ paired source and test files.
 
 - Every exported function has roxygen2 docs with `@param`, `@returns`,
   `@export` and a runnable `@examples` block. Wrap at 80 characters.
-- Internal helpers get no roxygen docs (plain comments only if needed).
+- Every internal helper gets a roxygen block too (title, `@param`,
+  `@returns`) ending in `@noRd`, so no Rd file is generated. Use `#'`, not
+  plain `#` comments, above functions: `furmal_review()` shows these blocks
+  to the reviewer.
 
 ## Testing
 

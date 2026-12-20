@@ -57,6 +57,8 @@ monitor and RStudio on the other:
 - the main view shows the current code side by side with the last approved
   version, with changed lines and words highlighted (new functions are shown
   on their own);
+- above the code, the function's roxygen block (`#'`) is shown, read from
+  the source file, so internal `@noRd` helpers are covered too;
 - the code is syntax highlighted. Calls to functions furmal records are
   coloured green (verified), orange (unverified) or red (rejected): hover
   for their signature and status, click to review that function, and press
