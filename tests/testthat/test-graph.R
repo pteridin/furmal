@@ -1,21 +1,3 @@
-chain_fixture <- function(verified = c(h = FALSE, g = FALSE, f = FALSE)) {
-  p <- local_project(
-    list(
-      "R/a.R" = c(
-        "h <- function(x) x + 1",
-        "g <- function(x) h(x)",
-        "f <- function(x) g(x)"
-      )
-    ),
-    env = parent.frame()
-  )
-  fns <- fixture_state(p)
-  fns$verified <- unname(verified[fns$name])
-  fns
-}
-
-no_feedback <- function() data.frame(hash = character())
-
 test_that("call_edges finds calls and function references", {
   p <- local_project(list(
     "R/a.R" = c(
@@ -164,51 +146,6 @@ test_that("pipeline_read says when targets is missing", {
   expect_equal(nrow(pipe$targets), 0)
 })
 
-graph_fixture <- function(env = parent.frame()) {
-  p <- local_project(
-    list(
-      "R/m.R" = c(
-        "helper <- function(x) x",
-        "clean_data <- function(d) helper(d)",
-        "fit_model <- function(d, method) d"
-      )
-    ),
-    env = env
-  )
-  fns <- fixture_state(p)
-  fns$verified <- c(TRUE, TRUE, FALSE)
-  fns
-}
-
-fake_pipeline <- function() {
-  pipe <- empty_pipeline()
-  pipe$targets <- data.frame(
-    name = c("raw", "cleaned", "model_lm", "model_glm", "table", "clean"),
-    type = "stem",
-    command = c(
-      "1",
-      "clean_data(raw)",
-      'fit_model(cleaned, "lm")',
-      'fit_model(cleaned, "glm")',
-      "fudge(model_lm)",
-      "2"
-    )
-  )
-  pipe$edges <- data.frame(
-    from = c("clean_data", "raw", "cleaned", "cleaned", "fudge", "model_lm"),
-    to = c("cleaned", "cleaned", "model_lm", "model_glm", "table", "table"),
-    from_type = c("function", "stem", "stem", "stem", "function", "stem")
-  )
-  pipe$groups <- data.frame(
-    group = "model",
-    name = c("model_lm", "model_glm")
-  )
-  pipe
-}
-
-node <- function(g, id) g$nodes[g$nodes$id == id, , drop = FALSE]
-has_edge <- function(g, from, to) any(g$edges$from == from & g$edges$to == to)
-
 test_that("furmal_graph without a pipeline has only functions", {
   fns <- graph_fixture()
   g <- furmal_graph(fns, no_feedback())
@@ -309,8 +246,8 @@ test_that("graph_layout layers upstream first", {
     to = c("g", "f", "t")
   ))
   expect_equal(g$nodes$layer, c(2L, 1L, 0L, 3L))
-  expect_equal(g$nodes$x, 24 + g$nodes$layer * 210)
-  expect_equal(g$width, 24 * 2 + 3 * 210 + 180)
+  expect_equal(g$nodes$x, 24 + g$nodes$layer * graph_dims$col_w)
+  expect_equal(g$width, 24 * 2 + 3 * graph_dims$col_w + 180)
   expect_equal(g$height, 24 * 2 + 32)
 })
 

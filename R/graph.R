@@ -407,7 +407,9 @@ pipeline_read_child <- function() {
 #'     `"rejected"`, `"unrecorded"` or `"none"` when no function is
 #'     upstream) and `waits_on` (a list of keys, functions only);
 #'   - `edges`: `from`, `to` (node ids; data flows from `from` to `to`);
-#'   - `notice`: why the pipeline could not be read, or `NULL`.
+#'   - `notice`: why the pipeline could not be read, or `NULL`;
+#'   - `targets`: `c(validated = , total = )` counts of targets (groups
+#'     unfolded), or `NULL` without targets.
 #' @noRd
 furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
   cedges <- call_edges(fns)
@@ -427,19 +429,22 @@ furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
     to = paste0("fn:", cedges$to)
   )
   notice <- pipeline$error
+  counts <- NULL
   if (!is.null(pipeline) && nrow(pipeline$targets) > 0) {
     pg <- pipeline_graph(fns, pipeline)
     nodes <- rbind(nodes, pg$nodes)
     edges <- rbind(edges, pg$edges)
     edges <- edges[!duplicated(edges), , drop = FALSE]
     nodes$status <- lineage_status(nodes, edges)
+    tg <- nodes$status[nodes$kind == "target"]
+    counts <- c(validated = sum(tg == "validated"), total = length(tg))
     nodes <- fold_groups(nodes, edges, pipeline$groups, folded)
     edges <- nodes$edges
     nodes <- nodes$nodes
   }
   rownames(nodes) <- NULL
   rownames(edges) <- NULL
-  list(nodes = nodes, edges = edges, notice = notice)
+  list(nodes = nodes, edges = edges, notice = notice, targets = counts)
 }
 
 #' Target and unrecorded-function nodes of a pipeline
@@ -591,7 +596,7 @@ fold_groups <- function(nodes, edges, groups, folded) {
 
 #' Sizes used to lay out and draw the graph, in pixels
 #' @noRd
-graph_dims <- list(col_w = 210, row_h = 46, pad = 24, node_w = 180, node_h = 32)
+graph_dims <- list(col_w = 250, row_h = 46, pad = 24, node_w = 180, node_h = 32)
 
 #' Lay out a graph left to right
 #'

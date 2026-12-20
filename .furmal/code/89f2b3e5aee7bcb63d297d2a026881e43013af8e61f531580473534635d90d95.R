@@ -1,0 +1,35 @@
+function(fns, feedback, pipeline = NULL, folded = TRUE) {
+  cedges <- call_edges(fns)
+  chain <- chain_status(fns, cedges, feedback)
+  keys <- fn_key(fns)
+  nodes <- data.frame(
+    id = paste0("fn:", keys),
+    kind = "function",
+    label = paste0(fns$name, "()"),
+    key = keys,
+    group = NA_character_,
+    status = chain$chain
+  )
+  nodes$waits_on <- chain$waits_on
+  edges <- data.frame(
+    from = paste0("fn:", cedges$from),
+    to = paste0("fn:", cedges$to)
+  )
+  notice <- pipeline$error
+  counts <- NULL
+  if (!is.null(pipeline) && nrow(pipeline$targets) > 0) {
+    pg <- pipeline_graph(fns, pipeline)
+    nodes <- rbind(nodes, pg$nodes)
+    edges <- rbind(edges, pg$edges)
+    edges <- edges[!duplicated(edges), , drop = FALSE]
+    nodes$status <- lineage_status(nodes, edges)
+    tg <- nodes$status[nodes$kind == "target"]
+    counts <- c(validated = sum(tg == "validated"), total = length(tg))
+    nodes <- fold_groups(nodes, edges, pipeline$groups, folded)
+    edges <- nodes$edges
+    nodes <- nodes$nodes
+  }
+  rownames(nodes) <- NULL
+  rownames(edges) <- NULL
+  list(nodes = nodes, edges = edges, notice = notice, targets = counts)
+}

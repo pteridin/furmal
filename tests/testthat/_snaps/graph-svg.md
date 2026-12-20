@@ -1,0 +1,7 @@
+# graph_svg draws nodes and edges
+
+    Code
+      cat(graph_svg(g))
+    Output
+      <svg class='fm-graph' xmlns='http://www.w3.org/2000/svg' viewBox='0 0 728 80' width='728' height='80' role='img' aria-label='Pipeline graph'><g class='fm-viewport'><g class='fm-edges'><path class='fm-edge' data-from='fn:R/a.R h' data-to='fn:R/a.R g' d='M204 40 C239 40 239 40 274 40'/><path class='fm-edge fm-edge-todo' data-from='fn:R/a.R g' data-to='fn:R/a.R f' d='M454 40 C489 40 489 40 524 40'/></g><g class='fm-nodes'><g class='fm-node fm-kind-function fm-st-validated' data-id='fn:R/a.R h' data-key='R/a.R h'><rect class='fm-node-box' x='24' y='24' width='180' height='32' rx='8'/><circle class='fm-node-dot' cx='38' cy='40' r='5'/><text class='fm-node-label' x='50' y='44'><tspan class='fm-node-fn'>ƒ </tspan>h()</text></g><g class='fm-node fm-kind-function fm-st-ready' data-id='fn:R/a.R g' data-key='R/a.R g'><rect class='fm-node-box' x='274' y='24' width='180' height='32' rx='8'/><circle class='fm-node-dot' cx='288' cy='40' r='5'/><text class='fm-node-label' x='300' y='44'><tspan class='fm-node-fn'>ƒ </tspan>g()</text></g><g class='fm-node fm-kind-function fm-st-blocked' data-id='fn:R/a.R f' data-key='R/a.R f'><rect class='fm-node-box' x='524' y='24' width='180' height='32' rx='8'/><circle class='fm-node-dot' cx='538' cy='40' r='5'/><text class='fm-node-label' x='550' y='44'><tspan class='fm-node-fn'>ƒ </tspan>f()</text></g></g></g></svg>
+
