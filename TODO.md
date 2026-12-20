@@ -24,7 +24,6 @@
 
 ## Later / out of scope for v1
 
-- GUI with git-diff-like view of changes since approval
 - Classes (S4, R6, R5)
 - Invalidating callers when a called function changes (out of scope)
 
@@ -38,7 +37,13 @@
 - [x] Task 6: `furmal_check()` and config
 - [x] Task 7: `furmal_prune()` and `use_furmal()`
 - [x] Task 8: `furmal_report()` (Quarto/Typst)
-- [ ] Task 9: Dogfooding (`.furmal/` for furmal itself), CI steps, docs
+- [x] Task 9: Dogfooding (`.furmal/` for furmal itself), CI steps, docs
+
+- [x] QA wizard `furmal_review()` (Shiny, Suggests): side-by-side diff
+      against the last approved version, approve / reject with note
+      (`.furmal/feedback.yaml`) / skip, jump to code in RStudio/Positron
+- [ ] Tobias: first QA pass over furmal's own functions with
+      `furmal_review()` (also checks the RStudio jump/focus behaviour)
 
 ## Phase 2: GitHub + CI/CD
 

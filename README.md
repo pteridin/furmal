@@ -4,9 +4,18 @@
 [![R-CMD-check](https://github.com/pteridin/furmal/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/pteridin/furmal/actions/workflows/R-CMD-check.yaml)
 [![release](https://github.com/pteridin/furmal/actions/workflows/release.yaml/badge.svg)](https://github.com/pteridin/furmal/actions/workflows/release.yaml)
 [![Codecov test coverage](https://codecov.io/gh/pteridin/furmal/graph/badge.svg?branch=main)](https://app.codecov.io/gh/pteridin/furmal?branch=main)
+[![furmal](.furmal/badge.svg)](.furmal)
 <!-- badges: end -->
 
-The goal of furmal is to ... *(describe the package in one or two sentences)*.
+furmal ("function" + "formal verification") keeps a formal record that every
+function in an R package or project has been checked by a human, preferably by
+someone other than its author (four-eyes principle).
+
+Every top-level function in `R/` gets a hash of its code. Whitespace and
+comments don't count; any other change does. An approval belongs to that
+hash: as long as the code is unchanged, the approval stands, even when the
+function is renamed or moved to another file. The record is plain YAML in
+`.furmal/`, kept in git next to the code.
 
 ## Installation
 
@@ -24,13 +33,57 @@ Or, once the repository is on GitHub:
 pak::pak("pteridin/furmal")
 ```
 
-## Example
+## Workflow
 
 ``` r
 library(furmal)
-hello("world")
-#> [1] "Hello, world!"
+
+use_furmal()                  # once: config, .Rbuildignore, first snapshot
+furmal()                      # after changing code: record a new snapshot
+furmal_review()               # QA: walk through unverified functions
+furmal_approve("my_fun")      # ... or approve from the console
+furmal_check(level = "strict") # in CI: fail on unverified functions
+furmal_report(verbose_level = "intermediate")  # PDF for clients
+furmal_prune(keep = 5)        # trim old snapshots
 ```
+
+### The review wizard
+
+`furmal_review()` opens a QA wizard in your web browser. Put it on one
+monitor and RStudio on the other:
+
+- the queue on the left lists every unverified function;
+- the main view shows the current code side by side with the last approved
+  version, with changed lines and words highlighted (new functions are shown
+  on their own);
+- **Approve** (`a`) records your approval, **Not OK** (`r`) saves a note for
+  the implementer in `.furmal/feedback.yaml`, **Skip** (`n`) and **Back**
+  (`p`) move through the queue;
+- with **Follow in IDE** on, RStudio (or Positron) jumps to each function as
+  you go; **Open in IDE** (`o`) or a click on a line number opens the file at
+  that line;
+- **Rescan** (`u`) picks up edits made in the meantime. Code that changed
+  after it was shown cannot be approved until it is reviewed again.
+
+Run it from the RStudio console. Outside RStudio and Positron, set
+`options(furmal.open_file = function(file, line) ...)` to open files in
+your editor.
+
+### What is recorded
+
+```
+.furmal/
+  config.yaml        ci_level: report | strict | four-eyes
+  1.yaml, 2.yaml     snapshots: per function name, file, line, hash,
+                     implementer, verified, verified_by, verified_at
+  code/<hash>.R      source of every recorded version
+  feedback.yaml      notes from rejected reviews
+  badge.svg          the badge above
+```
+
+The implementer of new code is the `implementer` argument of `furmal()`, or
+the author of most of its lines in `git blame`. The reviewer is option
+`furmal.user`, or git `user.name`.
 
 ## Development
 

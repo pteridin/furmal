@@ -4,3 +4,8 @@
 ^\.jj$
 ^codecov\.yml$
 ^\.github$
+^TODO\.md$
+^docs$
+^furmal-report-.*\.pdf$
+^\.furmal$
+^\.claude$

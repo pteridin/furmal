@@ -58,3 +58,24 @@ test_that("furmal_report renders a PDF at every level", {
     expect_gt(file.size(out), 1000)
   }
 })
+
+test_that("the plain report document has no function table", {
+  p <- local_approved_project()
+  qmd <- report_qmd(report_data(p, verbose_level = "plain"))
+  expect_match(qmd, "1 of 1 functions verified", fixed = TRUE)
+  expect_no_match(qmd, "# Functions", fixed = TRUE)
+})
+
+test_that("an outdated snapshot is noted in the report document", {
+  p <- local_approved_project()
+  writeLines("f <- function() 2", file.path(p, "R/a.R"))
+  qmd <- report_qmd(report_data(p, verbose_level = "intermediate"))
+  expect_match(qmd, "the code has changed since this snapshot", fixed = TRUE)
+  expect_match(qmd, "# Functions", fixed = TRUE)
+})
+
+test_that("typst strings and code spans are escaped", {
+  expect_equal(typst_string("a\"b\\c"), "\"a\\\"b\\\\c\"")
+  expect_equal(md_code("a`b"), "`` a`b ``")
+  expect_equal(max_backtick_run("x ``` y"), 3L)
+})
