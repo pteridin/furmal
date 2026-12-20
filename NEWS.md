@@ -1,4 +1,4 @@
-# furmal 0.0.0.9000
+# furmal 0.1.0
 
 * `furmal()` scans the top-level functions in `R/`, hashes their code
   (ignoring whitespace and comments) and records implementer and approval in

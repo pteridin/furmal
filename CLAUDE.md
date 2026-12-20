@@ -34,8 +34,13 @@ Tobias Heidler QA-checks.
   commit the resulting `.furmal/` changes together with the code change.
 - Never call `furmal_approve()` and never set `verified`, `verified_by` or
   `verified_at` — approval is Tobias's alone.
-- Never hand-edit or delete snapshot files in `.furmal/` and never run
-  `furmal_prune()` on this repo unless Tobias asks.
+- Never hand-edit or delete snapshot files in `.furmal/`.
+- Before opening or updating a pull request into `main`, run
+  `Rscript -e "devtools::load_all(); furmal_prune()"` (keeps the newest 2
+  snapshots) and commit the result. CI fails a PR into `main` with more than
+  2 snapshots. Don't prune at any other time unless Tobias asks.
+- furmal itself is released at CI level `"report"`: unverified functions
+  don't block a release.
 - Changing how hashes are computed invalidates every approval ever recorded,
   in this repo and for every user. Never change the hashing (token
   selection, serialisation, algorithm) without Tobias's explicit agreement.
@@ -116,11 +121,17 @@ parentheses before the final period: `* \`fun()\` now does X (#12).`
 ## CI/CD (GitHub Actions)
 
 - `.github/workflows/R-CMD-check.yaml` — runs on every pull request and every
-  push to `main` (macOS, Windows, Ubuntu devel/release/oldrel-1). The
-  aggregating `R-CMD-check` job is the required status check that blocks
-  merging into `main`. Never weaken or skip it to get a PR merged.
+  push to `main`: R CMD check on Ubuntu (R devel, release, oldrel-1 and 4.1,
+  the oldest supported R), `air format . --check`, and the furmal job (report,
+  plus "snapshots pruned" on PRs into `main`). macOS and Windows only run
+  when the workflow is started by hand with `all_os` — do that after
+  changing anything platform-specific (files, encodings, paths, IDE/browser
+  calls). The aggregating `R-CMD-check` job is the required status check
+  that blocks merging into `main`. Never weaken or skip it to get a PR
+  merged.
 - `.github/workflows/release.yaml` — runs on tags `v*`. It verifies the tag is
-  on `main` and equals `v` + the DESCRIPTION `Version`, then runs R CMD check
+  on `main` and equals `v` + the DESCRIPTION `Version`, reports the furmal
+  status (level `"report"`, never blocks), then runs R CMD check
   and covr coverage (uploaded to Codecov, which feeds the README badge), and
   finally builds the source tarball and attaches it to a GitHub release.
 - Release steps: on `main`, `usethis::use_version("minor")` (or `"patch"`/

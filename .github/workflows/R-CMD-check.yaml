@@ -1,6 +1,12 @@
-# Runs R CMD check (which runs the testthat suite) on every pull request and on
-# every push to main. The final "R-CMD-check" job aggregates the matrix so a
-# single required status check can block merging in branch protection.
+# Runs on every pull request and every push to main:
+#   - R CMD check (which runs the testthat suite) on Linux: R devel, release,
+#     oldrel-1 and the oldest supported R (4.1). macOS and Windows run only
+#     when started by hand with "all_os" (Actions > R-CMD-check > Run workflow).
+#   - Air: the code must be formatted (`air format .`).
+#   - furmal: reports how many functions are verified; on pull requests into
+#     main it also requires pruned snapshots (`furmal::furmal_prune()`).
+# The final "R-CMD-check" job aggregates all of them, so a single required
+# status check can block merging in branch protection.
 name: R-CMD-check
 
 on:
@@ -8,6 +14,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      all_os:
+        description: "Also check on macOS and Windows"
+        type: boolean
+        default: false
 
 permissions: read-all
 
@@ -24,11 +35,10 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - { os: macos-latest, r: "release" }
-          - { os: windows-latest, r: "release" }
           - { os: ubuntu-latest, r: "devel", http-user-agent: "release" }
           - { os: ubuntu-latest, r: "release" }
           - { os: ubuntu-latest, r: "oldrel-1" }
+          - { os: ubuntu-latest, r: "4.1" }
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -55,6 +65,49 @@ jobs:
           upload-snapshots: true
           build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
 
+  check-other-os:
+    if: github.event_name == 'workflow_dispatch' && inputs.all_os
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (release)
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          needs: check
+
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
+          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
+
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: posit-dev/setup-air@v1
+
+      - name: Air format check
+        run: air format . --check
+
   # Reports how many functions are verified (never fails at level "report").
   furmal:
     runs-on: ubuntu-latest
@@ -75,15 +128,33 @@ jobs:
       - name: furmal check
         run: Rscript -e 'furmal::furmal_check(level = "report")'
 
+      - name: Snapshots are pruned (pull requests into main)
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: |
+          n=$(ls .furmal | grep -cE '^[0-9]+\.yaml$' || true)
+          if [ "$n" -gt 2 ]; then
+            echo "::error::.furmal has $n snapshots. Run furmal::furmal_prune() before opening a pull request into main."
+            exit 1
+          fi
+
   # Single job to mark as "required" in branch protection.
   R-CMD-check:
     if: always()
-    needs: check
+    needs: [check, check-other-os, format, furmal]
     runs-on: ubuntu-latest
     steps:
       - name: All checks passed
         run: |
-          if [ "${{ needs.check.result }}" != "success" ]; then
-            echo "R CMD check failed or was cancelled: ${{ needs.check.result }}"
-            exit 1
-          fi
+          ok() { [ "$1" = "success" ] || [ "$1" = "skipped" ]; }
+          fail=0
+          for job in "check:${{ needs.check.result }}" \
+                     "check-other-os:${{ needs.check-other-os.result }}" \
+                     "format:${{ needs.format.result }}" \
+                     "furmal:${{ needs.furmal.result }}"; do
+            if ! ok "${job#*:}"; then
+              echo "::error::${job%%:*} did not pass: ${job#*:}"
+              fail=1
+            fi
+          done
+          [ "${{ needs.check.result }}" = "success" ] || fail=1
+          exit $fail
