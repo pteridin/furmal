@@ -1,3 +1,5 @@
+# furmal (development version)
+
 # furmal 0.1.0
 
 * New vignette `vignette("furmal")` walks through the whole cycle, and a
