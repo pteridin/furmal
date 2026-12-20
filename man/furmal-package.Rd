@@ -2,7 +2,6 @@
 % Please edit documentation in R/furmal-package.R
 \docType{package}
 \name{furmal-package}
-\alias{furmal}
 \alias{furmal-package}
 \title{furmal: What the Package Does (One Line, Title Case)}
 \description{
