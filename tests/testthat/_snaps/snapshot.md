@@ -30,3 +30,11 @@
         verified_by: ~
         verified_at: ~
 
+# snapshot_read fails for a missing snapshot
+
+    Code
+      snapshot_read(p, 3)
+    Condition
+      Error:
+      ! Snapshot '<project>/.furmal/3.yaml' does not exist.
+

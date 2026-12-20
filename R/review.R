@@ -55,7 +55,7 @@ furmal_review <- function(
   launch_browser = TRUE,
   port = NULL
 ) {
-  if (!requireNamespace("shiny", quietly = TRUE)) {
+  if (!has_package("shiny")) {
     cli::cli_abort(c(
       "The {.pkg shiny} package is required for the review wizard.",
       "i" = "Install it with {.code install.packages(\"shiny\")}."
@@ -77,13 +77,21 @@ furmal_review <- function(
       cli::cli_inform(c("i" = "furmal review running at {.url {url}}"))
     }
   }
-  shiny::runApp(
-    review_app(path, by),
-    launch.browser = launch,
-    port = port,
-    quiet = TRUE
-  )
+  run_app(review_app(path, by), launch, port)
   invisible()
+}
+
+#' Run a Shiny app until it is closed
+#'
+#' A wrapper so tests can check `furmal_review()` without starting a server.
+#'
+#' @param app A Shiny app object.
+#' @param launch Function called with the app's URL once it runs.
+#' @param port Port, or `NULL` for a random one.
+#' @returns Nothing useful.
+#' @noRd
+run_app <- function(app, launch, port) {
+  shiny::runApp(app, launch.browser = launch, port = port, quiet = TRUE) # nocov
 }
 
 #' Open a URL in the system browser (not an IDE viewer pane)
@@ -92,6 +100,7 @@ furmal_review <- function(
 #' @returns Nothing useful.
 #' @noRd
 open_external <- function(url) {
+  # nocov start: starts the system browser.
   sys <- Sys.info()[["sysname"]]
   if (sys == "Darwin") {
     system2("open", shQuote(url), wait = FALSE)
@@ -100,6 +109,7 @@ open_external <- function(url) {
   } else {
     utils::browseURL(url, browser = Sys.getenv("R_BROWSER", "xdg-open"))
   }
+  # nocov end
 }
 
 #' The review wizard as a Shiny app

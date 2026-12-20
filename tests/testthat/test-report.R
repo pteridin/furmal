@@ -79,3 +79,60 @@ test_that("typst strings and code spans are escaped", {
   expect_equal(md_code("a`b"), "`` a`b ``")
   expect_equal(max_backtick_run("x ``` y"), 3L)
 })
+
+test_that("furmal_report renders through Quarto and warns when outdated", {
+  p <- local_project(list("R/a.R" = "f <- function() 1"))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  writeLines("f <- function() 2", file.path(p, "R/a.R"))
+  rendered <- NULL
+  local_mocked_bindings(
+    check_quarto = function(...) NULL,
+    render_typst = function(input) {
+      rendered <<- readLines(input)
+      writeLines("%PDF", file.path(dirname(input), "report.pdf"))
+    }
+  )
+  expect_snapshot(
+    out <- furmal_report(p, verbose_level = "full"),
+    transform = scrub_path(p)
+  )
+  expect_equal(basename(out), "furmal-report-1-full.pdf")
+  expect_equal(readLines(out), "%PDF")
+  expect_match(
+    paste(rendered, collapse = "\n"),
+    "# Code and history",
+    fixed = TRUE
+  )
+})
+
+test_that("furmal_report checks snapshot and output_file", {
+  p <- local_project()
+  expect_snapshot(furmal_report(p, snapshot = "x"), error = TRUE)
+})
+
+test_that("check_quarto needs the quarto package and CLI", {
+  local_mocked_bindings(has_package = function(pkg) FALSE)
+  expect_snapshot(check_quarto(), error = TRUE)
+})
+
+test_that("check_quarto needs Quarto CLI >= 1.4", {
+  skip_if_not_installed("quarto")
+  local_mocked_bindings(has_package = function(pkg) TRUE)
+  local_mocked_bindings(quarto_version = function() "1.3", .package = "quarto")
+  expect_snapshot(check_quarto(), error = TRUE)
+  local_mocked_bindings(quarto_version = function() "1.6", .package = "quarto")
+  expect_null(check_quarto())
+})
+
+test_that("the report document handles empty and unarchived snapshots", {
+  p <- local_project(list("R/a.R" = "f <- function() 1"))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  unlink(file.path(archive_dir(p), "*.R"))
+  qmd <- report_qmd(report_data(p, verbose_level = "full"))
+  expect_match(qmd, "# (code not archived)", fixed = TRUE)
+
+  e <- local_project()
+  suppressMessages(furmal(e))
+  qmd <- report_qmd(report_data(e, verbose_level = "full"))
+  expect_match(qmd, "No functions recorded.", fixed = TRUE)
+})

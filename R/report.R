@@ -152,10 +152,21 @@ furmal_report <- function(
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   input <- file.path(dir, "report.qmd")
   write_utf8(report_qmd(data), input)
-  quarto::quarto_render(input, output_format = "typst", quiet = TRUE)
+  render_typst(input)
   file.copy(file.path(dir, "report.pdf"), output_file, overwrite = TRUE)
   cli::cli_inform(c("v" = "Wrote {.file {output_file}}."))
   invisible(output_file)
+}
+
+#' Render a Quarto document to PDF with Typst
+#'
+#' A wrapper so tests can run `furmal_report()` without Quarto.
+#'
+#' @param input Path of the `.qmd` file; the PDF is written next to it.
+#' @returns Nothing useful.
+#' @noRd
+render_typst <- function(input) {
+  quarto::quarto_render(input, output_format = "typst", quiet = TRUE) # nocov
 }
 
 #' Fail unless the quarto package and Quarto CLI >= 1.4 are available
@@ -164,7 +175,7 @@ furmal_report <- function(
 #' @returns Nothing.
 #' @noRd
 check_quarto <- function(call = parent.frame()) {
-  if (!requireNamespace("quarto", quietly = TRUE)) {
+  if (!has_package("quarto")) {
     cli::cli_abort(
       c(
         "The {.pkg quarto} package is required to render reports.",

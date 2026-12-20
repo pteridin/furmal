@@ -102,3 +102,22 @@ test_that("fn_signature reads the formals", {
   )
   expect_equal(fn_signature("f", "not code ("), "f(...)")
 })
+
+test_that("highlight_line of an empty line is empty", {
+  expect_equal(highlight_line("", empty_tokens()), "")
+})
+
+test_that("highlight_tokens skips empty lines inside tokens", {
+  toks <- highlight_tokens("function() \"a\n\nb\"")
+  expect_equal(nrow(toks[[2]]), 0)
+  expect_equal(toks[[3]]$class, "fm-t-str")
+})
+
+test_that("fn_signature drops comments in the formals", {
+  expect_equal(fn_signature("f", "function(a, # first\n  b) a"), "f(a, b)")
+})
+
+test_that("truncate_text shortens long text", {
+  expect_equal(truncate_text("abcdef", 4), "abc\u2026")
+  expect_equal(truncate_text("abc", 4), "abc")
+})

@@ -108,3 +108,40 @@
       Error in `furmal_report()`:
       ! `verbose_level` must be one of "plain", "intermediate", or "full".
 
+# furmal_report renders through Quarto and warns when outdated
+
+    Code
+      out <- furmal_report(p, verbose_level = "full")
+    Condition
+      Warning:
+      The code differs from snapshot 1.
+      i Run `furmal::furmal()` to record the current state.
+    Message
+      v Wrote '<project>/furmal-report-1-full.pdf'.
+
+# furmal_report checks snapshot and output_file
+
+    Code
+      furmal_report(p, snapshot = "x")
+    Condition
+      Error in `furmal_report()`:
+      ! `snapshot` must be a single snapshot number or NULL.
+
+# check_quarto needs the quarto package and CLI
+
+    Code
+      check_quarto()
+    Condition
+      Error:
+      ! The quarto package is required to render reports.
+      i Install it with `install.packages("quarto")`.
+
+# check_quarto needs Quarto CLI >= 1.4
+
+    Code
+      check_quarto()
+    Condition
+      Error:
+      ! The Quarto CLI (>= 1.4) is required to render reports.
+      i Install it from <https://quarto.org>.
+

@@ -149,7 +149,7 @@ as_definition <- function(expr) {
   }
   srcref <- if (length(rhs) >= 4) rhs[[4]] else NULL
   if (!inherits(srcref, "srcref")) {
-    return(NULL)
+    return(NULL) # nocov: files are parsed with keep.source = TRUE.
   }
   list(name = as.character(expr[[2]]), srcref = srcref)
 }

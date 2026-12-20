@@ -57,7 +57,7 @@ highlight_tokens <- function(code, targets = NULL) {
   for (k in seq_len(nrow(pd))) {
     for (l in pd$line1[[k]]:pd$line2[[k]]) {
       if (l > length(lines)) {
-        break
+        break # nocov: tokens never pass the last line of `code`.
       }
       from <- if (l == pd$line1[[k]]) pd$col1[[k]] else 1L
       to <- if (l == pd$line2[[k]]) pd$col2[[k]] else Inf
@@ -162,7 +162,7 @@ highlight_line <- function(
   tgt <- rep(NA_integer_, n)
   for (k in seq_len(nrow(tokens))) {
     if (tokens$start[[k]] > n) {
-      next
+      next # nocov: tokens come from the same line.
     }
     idx <- tokens$start[[k]]:min(tokens$end[[k]], n)
     cls[idx] <- tokens$class[[k]]
@@ -321,7 +321,7 @@ fn_signature <- function(name, code) {
     }
   }
   if (is.na(close)) {
-    return(fallback)
+    return(fallback) # nocov: parsed formals always close.
   }
   lines <- split_lines(code)
   keep <- lapply(lines, \(x) rep(FALSE, nchar(x)))

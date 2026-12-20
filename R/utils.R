@@ -60,3 +60,14 @@ check_project <- function(path, arg = "path", call = parent.frame()) {
 rlang_arg <- function(expr) {
   paste(deparse(expr), collapse = "")
 }
+
+#' Is a package installed?
+#'
+#' A wrapper so tests can pretend a suggested package is missing.
+#'
+#' @param pkg Package name.
+#' @returns `TRUE` or `FALSE`.
+#' @noRd
+has_package <- function(pkg) {
+  requireNamespace(pkg, quietly = TRUE)
+}

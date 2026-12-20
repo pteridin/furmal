@@ -82,6 +82,8 @@ open_in_editor <- function(path, file, line) {
     rstudioapi::navigateToFile(full, line = line, column = 1)
     return(invisible(TRUE))
   }
+  # nocov start: opens an editor window.
   utils::file.edit(full)
   invisible(TRUE)
+  # nocov end
 }

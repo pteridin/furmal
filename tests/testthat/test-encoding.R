@@ -113,3 +113,9 @@ test_that(".furmal files are UTF-8 with LF, whatever the sources use", {
   expect_equal(snapshot_latest(p)$functions$implementer, "J\u00fcrgen")
   expect_match(archive_read(p, snapshot_latest(p)$functions$hash), "\u00fc")
 })
+
+test_that("an empty file has no lines", {
+  p <- local_bytes_project(raw())
+  expect_equal(read_source(p, "R/a.R"), character())
+  expect_equal(nrow(find_functions(p)), 0)
+})

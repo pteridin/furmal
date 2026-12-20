@@ -60,3 +60,13 @@ test_that("approve warns about self-approval", {
   suppressMessages(furmal(p, implementer = "Claude"))
   expect_snapshot(furmal_approve("f", by = "Claude", path = p))
 })
+
+test_that("furmal_approve rejects bad fn and unknown files", {
+  p <- local_project(list("R/a.R" = "f <- function() 1"))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  expect_snapshot(furmal_approve(1, by = "Tobias", path = p), error = TRUE)
+  expect_snapshot(
+    furmal_approve(file = "R/zz.R", by = "Tobias", path = p),
+    error = TRUE
+  )
+})

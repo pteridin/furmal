@@ -28,3 +28,14 @@ test_that("blame_author is NA outside git", {
   p <- local_project(list("R/a.R" = "f <- function() 1"))
   expect_equal(blame_author(p, "R/a.R", 1, 1), NA_character_)
 })
+
+test_that("git_lines is NULL without git", {
+  local_mocked_bindings(git_available = function() FALSE)
+  expect_null(git_lines(".", "status"))
+})
+
+test_that("current_user falls back to the system user", {
+  withr::local_options(furmal.user = NULL)
+  local_mocked_bindings(git_lines = function(path, args) NULL)
+  expect_equal(current_user("."), Sys.info()[["user"]])
+})

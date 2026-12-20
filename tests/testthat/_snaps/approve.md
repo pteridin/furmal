@@ -49,3 +49,19 @@
     Message
       v Approved by Claude: `f()` (snapshot 2).
 
+# furmal_approve rejects bad fn and unknown files
+
+    Code
+      furmal_approve(1, by = "Tobias", path = p)
+    Condition
+      Error in `furmal_approve()`:
+      ! `fn` must be a character vector of function names.
+
+---
+
+    Code
+      furmal_approve(file = "R/zz.R", by = "Tobias", path = p)
+    Condition
+      Error in `furmal_approve()`:
+      ! No functions found in 'R/zz.R'.
+

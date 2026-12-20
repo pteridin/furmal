@@ -114,3 +114,11 @@ test_that("code is cut correctly on lines with multibyte characters", {
     c("function() \"\u00fc\"", "function() {\n  \"\u00df\" }")
   )
 })
+
+test_that("files without definitions give no functions", {
+  p <- local_project(list(
+    "R/a.R" = "# only a comment",
+    "R/b.R" = c("library(x)", "a + b", "x <- 1", "f(x) <- function() 1")
+  ))
+  expect_equal(nrow(find_functions(p)), 0)
+})

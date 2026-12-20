@@ -89,3 +89,48 @@ test_that("docs_html shows the documentation or says there is none", {
   expect_match(html, "internal", fixed = TRUE)
   expect_match(docs_html(character()), "No roxygen documentation", fixed = TRUE)
 })
+
+test_that("docs_html renders examples and extra sections", {
+  doc <- c(
+    "Add one",
+    "@details Works on:",
+    "* numbers",
+    "* vectors",
+    "@section Caveats: Not for `NA`.",
+    "@seealso [base::sum()]",
+    "@examples",
+    "f(1) # one"
+  )
+  html <- docs_html(doc)
+  expect_match(
+    html,
+    "<div class='fm-doc-h'>Details</div><p>Works on:</p><ul><li>numbers</li><li>vectors</li></ul>",
+    fixed = TRUE
+  )
+  expect_match(
+    html,
+    "<div class='fm-doc-h'>Caveats</div><p>Not for <code>NA</code>.</p>",
+    fixed = TRUE
+  )
+  expect_match(
+    html,
+    "<div class='fm-doc-h'>See also</div><p><code>base::sum()</code></p>",
+    fixed = TRUE
+  )
+  expect_match(
+    html,
+    "<pre class='fm-doc-ex'><span class='fm-t-fn'>f</span>",
+    fixed = TRUE
+  )
+  expect_match(html, "<span class='fm-t-com'># one</span></pre>", fixed = TRUE)
+})
+
+test_that("md_compact uses blocks for paragraphs and lists", {
+  expect_equal(md_compact("a\n  b"), "a b")
+  expect_equal(md_compact("a\n\nb"), "<p>a</p><p>b</p>")
+})
+
+test_that("md_link keeps the label of links it can't follow", {
+  expect_equal(md_inline("[docs](../x.html)"), "docs")
+  expect_equal(md_inline("[shiny]"), "shiny")
+})

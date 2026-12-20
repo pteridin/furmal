@@ -62,3 +62,18 @@ test_that("open_in_editor uses the furmal.open_file option", {
   open_in_editor("/proj", "R/a.R", 7)
   expect_equal(seen, list(file = "/proj/R/a.R", line = 7))
 })
+
+test_that("open_in_editor uses rstudioapi inside RStudio", {
+  skip_if_not_installed("rstudioapi")
+  withr::local_options(furmal.open_file = NULL)
+  seen <- NULL
+  local_mocked_bindings(
+    isAvailable = function(...) TRUE,
+    navigateToFile = function(file, line, column) {
+      seen <<- list(file = file, line = line)
+    },
+    .package = "rstudioapi"
+  )
+  open_in_editor("/proj", "R/a.R", 7)
+  expect_equal(seen, list(file = "/proj/R/a.R", line = 7))
+})

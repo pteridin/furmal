@@ -275,3 +275,126 @@ test_that("the wizard shows a done screen when nothing is left", {
     expect_match(output$progress$html, "1 / 1 verified", fixed = TRUE)
   })
 })
+
+test_that("furmal_review runs the app and opens the browser", {
+  skip_if_not_installed("shiny")
+  p <- local_review_project()
+  opened <- NULL
+  local_mocked_bindings(
+    run_app = function(app, launch, port) launch("http://127.0.0.1:1"),
+    open_external = function(url) opened <<- url
+  )
+  expect_snapshot(furmal_review(p, by = "Tobias"))
+  expect_equal(opened, "http://127.0.0.1:1")
+  opened <- NULL
+  expect_snapshot(furmal_review(p, by = "Tobias", launch_browser = FALSE))
+  expect_null(opened)
+})
+
+test_that("furmal_review needs shiny", {
+  local_mocked_bindings(has_package = function(pkg) FALSE)
+  expect_snapshot(furmal_review(withr::local_tempdir()), error = TRUE)
+})
+
+test_that("an unknown furmal.review_show starts with all functions", {
+  withr::local_options(furmal.review_show = "nope")
+  expect_equal(review_show_default(), "all")
+})
+
+test_that("keys approve, reject, go back and rescan", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() 1", "g <- function() 2", "h <- function() 3")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    session$setInputs(key = list(key = "a"))
+    expect_equal(current()$name, "g")
+    session$setInputs(key = list(key = "ArrowLeft"))
+    expect_equal(current()$name, "f")
+    expect_equal(current()$verified, TRUE)
+    session$setInputs(key = list(key = "ArrowRight"))
+    session$setInputs(key = list(key = "r"))
+    session$setInputs(reject_note = "", reject_save = 1)
+    expect_equal(feedback_read(p)$note, "(no note)")
+    writeLines(
+      c(
+        "f <- function() 1",
+        "g <- function() 2",
+        "h <- function() 3",
+        "k <- function() 4"
+      ),
+      file.path(p, "R/a.R")
+    )
+    session$setInputs(key = list(key = "u"))
+    expect_equal(nrow(queue()), 4)
+  })
+})
+
+test_that("actions do nothing when no function is selected", {
+  skip_if_not_installed("shiny")
+  p <- local_review_project()
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, search = "zzz")
+    session$setInputs(approve = 1, reject = 2, jump = 1, open = 1)
+    expect_null(current())
+  })
+  expect_equal(snapshot_numbers(p), 1L)
+})
+
+test_that("an empty verified list says so", {
+  skip_if_not_installed("shiny")
+  p <- local_review_project()
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, show = "verified")
+    expect_match(output$queue$html, "Nothing verified yet.", fixed = TRUE)
+  })
+})
+
+test_that("feedback on an earlier version is labelled so", {
+  skip_if_not_installed("shiny")
+  fn <- data.frame(
+    name = "f",
+    file = "R/a.R",
+    line = 1L,
+    hash = "new",
+    code = "function() 2",
+    implementer = "Claude",
+    verified = FALSE,
+    verified_by = NA_character_,
+    verified_at = NA_character_
+  )
+  fb <- data.frame(
+    name = "f",
+    file = "R/a.R",
+    hash = "old",
+    by = "Ada",
+    at = "2026-12-20T10:00:00Z",
+    note = "No."
+  )
+  html <- as.character(review_detail(fn, NULL, fb, by = "Tobias"))
+  expect_match(html, "an earlier version", fixed = TRUE)
+})
+
+test_that("diff_html leaves deleted lines without a new line number", {
+  html <- diff_html("function() {\n  1\n}", "function() {\n}")
+  expect_match(
+    html,
+    "<tr class='fm-delete'><td class='fm-no'>2</td>",
+    fixed = TRUE
+  )
+  expect_match(
+    html,
+    "<td class='fm-no'></td><td class='fm-code fm-new'></td>",
+    fixed = TRUE
+  )
+})
+
+test_that("review_app builds a Shiny app", {
+  skip_if_not_installed("shiny")
+  expect_s3_class(review_app(local_review_project(), "Tobias"), "shiny.appobj")
+})

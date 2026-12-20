@@ -77,3 +77,8 @@ test_that("same_functions compares the recorded fields", {
   expect_identical(same_functions(fns, s), FALSE)
   expect_identical(same_functions(fns[0, ], s), FALSE)
 })
+
+test_that("snapshot_read fails for a missing snapshot", {
+  p <- local_project()
+  expect_snapshot(snapshot_read(p, 3), error = TRUE, transform = scrub_path(p))
+})
