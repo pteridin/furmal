@@ -9,3 +9,5 @@
 ^furmal-report-.*\.pdf$
 ^\.furmal$
 ^\.claude$
+^.*\.Rproj$
+^\.Rproj\.user$
