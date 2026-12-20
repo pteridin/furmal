@@ -42,6 +42,9 @@
 - [x] QA wizard `furmal_review()` (Shiny, Suggests): side-by-side diff
       against the last approved version, approve / reject with note
       (`.furmal/feedback.yaml`) / skip, jump to code in RStudio/Positron
+- [x] `furmal_review()`: list filter (all / to review / verified, default
+      all), name search, syntax highlighting with linked calls (hover info,
+      click to jump, `b` back)
 - [ ] Tobias: first QA pass over furmal's own functions with
       `furmal_review()` (also checks the RStudio jump/focus behaviour)
 

@@ -1,9 +1,9 @@
 #' Review functions in a QA wizard
 #'
-#' Opens a browser-based wizard that walks through the unverified functions
-#' of a project one by one. For each function it shows the current code side
-#' by side with the last approved (or last recorded) version, highlights what
-#' changed, and lets the reviewer
+#' Opens a browser-based wizard that walks through the functions of a project
+#' one by one. For each function it shows the current code side by side with
+#' the last approved (or last recorded) version, highlights what changed, and
+#' lets the reviewer
 #'
 #' * **approve** it (same as [furmal_approve()]),
 #' * **reject** it with a note for the implementer (kept in
@@ -11,16 +11,24 @@
 #' * **skip** it, or
 #' * **open** it in RStudio (or Positron) at the right line.
 #'
+#' The list on the left shows all functions, only those still to review, or
+#' only the verified ones, and can be searched by name. In the code, calls to
+#' other recorded functions are coloured by their status (green verified,
+#' orange unverified, red rejected): hover over one for its signature and
+#' status, click it to review that function, and press `b` to go back.
+#'
 #' The wizard opens in the system web browser, so it can sit on one monitor
 #' while the IDE shows the code on the other. With "Follow in IDE" switched
 #' on, the IDE jumps to every function the wizard shows. Click a line number
 #' of the current code to open the file at that line.
 #'
 #' Keyboard shortcuts: `a` approve, `r` reject, `n` / right arrow next,
-#' `p` / left arrow previous, `o` open in IDE, `u` rescan after edits.
+#' `p` / left arrow previous, `b` back to the calling function, `o` open in
+#' IDE, `u` rescan after edits, `/` search.
 #'
 #' Set option `furmal.review_follow = FALSE` to start with "Follow in IDE"
-#' switched off.
+#' switched off, and option `furmal.review_show` to `"todo"` or `"verified"`
+#' to start with that list instead of all functions.
 #'
 #' Requires the shiny package. Opening files in the IDE uses rstudioapi when
 #' furmal runs inside RStudio or Positron; elsewhere set option
@@ -118,13 +126,35 @@ review_ui <- function(path, by) {
             "Follow in IDE",
             value = getOption("furmal.review_follow", TRUE)
           ),
-          shiny::checkboxInput("show_all", "Show verified", value = FALSE),
           shiny::span(class = "fm-reviewer", paste("Reviewer:", by))
         )
       ),
       shiny::div(
         class = "fm-main",
-        shiny::uiOutput("queue", class = "fm-queue"),
+        shiny::div(
+          class = "fm-side",
+          shiny::div(
+            class = "fm-filter",
+            shiny::textInput(
+              "search",
+              NULL,
+              placeholder = "Search functions  /",
+              width = "100%"
+            ),
+            shiny::radioButtons(
+              "show",
+              NULL,
+              choices = c(
+                "All" = "all",
+                "To review" = "todo",
+                "Verified" = "verified"
+              ),
+              selected = review_show_default(),
+              inline = TRUE
+            )
+          ),
+          shiny::uiOutput("queue", class = "fm-queue")
+        ),
         shiny::div(
           class = "fm-detail",
           shiny::uiOutput("detail"),
@@ -168,6 +198,14 @@ review_ui <- function(path, by) {
   )
 }
 
+review_show_default <- function() {
+  show <- getOption("furmal.review_show", "all")
+  if (!is.character(show) || !show[[1]] %in% c("all", "todo", "verified")) {
+    show <- "all"
+  }
+  show[[1]]
+}
+
 review_server <- function(path, by) {
   function(input, output, session) {
     state <- shiny::reactiveVal(build_state(path))
@@ -177,16 +215,22 @@ review_server <- function(path, by) {
     # last position, used when the key leaves the queue (e.g. once approved).
     sel <- shiny::reactiveVal(NULL)
     hint <- shiny::reactiveVal(1L)
+    # Filters live here, not only in the inputs, so a jump can reset them
+    # and select its target in one go.
+    show <- shiny::reactiveVal(review_show_default())
+    search <- shiny::reactiveVal("")
+    # Keys of the functions a call was followed from, for `b`.
+    trail <- shiny::reactiveVal(character())
+    shiny::observeEvent(input$show, show(input$show))
+    shiny::observeEvent(input$search, search(input$search))
 
     refresh <- function() {
       state(build_state(path))
       history(snapshot_history(path))
       feedback(feedback_read(path))
     }
-    queue <- shiny::reactive(review_queue(
-      state(),
-      all = isTRUE(input$show_all)
-    ))
+    queue <- shiny::reactive(review_queue(state(), show(), search()))
+    targets <- shiny::reactive(call_targets(state(), feedback()))
     keys_of <- \(q) paste(q$file, q$name)
     cur_index <- shiny::reactive({
       q <- queue()
@@ -224,13 +268,43 @@ review_server <- function(path, by) {
       hint(i)
     }
     step <- function(delta) select(cur_index() + delta)
-    # Selects the next item once the current one is done with; if the
-    # current one leaves the queue, the next one takes its position.
+    # Selects the next unverified item once the current one is done with
+    # (or else the next one); if the current one leaves the queue, the next
+    # one takes its position.
     advance <- function() {
       q <- queue()
       i <- cur_index()
-      sel(if (i < nrow(q)) keys_of(q)[[i + 1]] else NULL)
+      later <- which(!q$verified & seq_len(nrow(q)) > i)
+      nxt <- if (length(later) > 0) later[[1]] else i + 1
+      sel(if (nxt <= nrow(q)) keys_of(q)[[nxt]] else NULL)
       hint(i)
+    }
+    # Selects the function with `key`, clearing the filters if they hide it.
+    show_key <- function(key) {
+      if (!key %in% keys_of(state())) {
+        return(FALSE)
+      }
+      if (!key %in% keys_of(queue())) {
+        show("all")
+        search("")
+        shiny::updateRadioButtons(session, "show", selected = "all")
+        shiny::updateTextInput(session, "search", value = "")
+      }
+      sel(key)
+      TRUE
+    }
+    goto <- function(key) {
+      from <- current_key()
+      if (!identical(key, from) && show_key(key) && !is.null(from)) {
+        trail(c(trail(), from))
+      }
+    }
+    go_back <- function() {
+      t <- trail()
+      if (length(t) > 0) {
+        trail(t[-length(t)])
+        show_key(t[[length(t)]])
+      }
     }
     open_current <- function(line = NULL) {
       fn <- current()
@@ -307,7 +381,7 @@ review_server <- function(path, by) {
       )
       feedback(feedback_read(path))
       shiny::removeModal()
-      step(1)
+      advance()
     })
 
     shiny::observeEvent(input$approve, approve())
@@ -317,6 +391,8 @@ review_server <- function(path, by) {
     shiny::observeEvent(input$open, open_current())
     shiny::observeEvent(input$rescan, refresh())
     shiny::observeEvent(input$jump, select(as.integer(input$jump)))
+    shiny::observeEvent(input$goto, goto(as.character(input$goto)))
+    shiny::observeEvent(input$back, go_back())
     shiny::observeEvent(
       input$open_line,
       open_current(as.integer(input$open_line))
@@ -330,6 +406,7 @@ review_server <- function(path, by) {
         ArrowRight = step(1),
         p = ,
         ArrowLeft = step(-1),
+        b = go_back(),
         o = open_current(),
         u = refresh()
       )
@@ -361,7 +438,14 @@ review_server <- function(path, by) {
       q <- queue()
       fb <- feedback()
       if (nrow(q) == 0) {
-        return(shiny::div(class = "fm-queue-empty", "Nothing to review."))
+        msg <- if (nzchar(trimws(search()))) {
+          "No matches."
+        } else if (show() == "verified") {
+          "Nothing verified yet."
+        } else {
+          "Nothing to review."
+        }
+        return(shiny::div(class = "fm-queue-empty", msg))
       }
       cur <- cur_index()
       items <- lapply(seq_len(nrow(q)), function(i) {
@@ -394,7 +478,12 @@ review_server <- function(path, by) {
           class = "fm-queue-head",
           sprintf(
             "%s (%d)",
-            if (isTRUE(input$show_all)) "All functions" else "To review",
+            switch(
+              show(),
+              all = "All functions",
+              todo = "To review",
+              verified = "Verified"
+            ),
             nrow(q)
           )
         ),
@@ -404,6 +493,13 @@ review_server <- function(path, by) {
 
     output$detail <- shiny::renderUI({
       fn <- current()
+      if (is.null(fn) && (nzchar(trimws(search())) || show() != "todo")) {
+        return(shiny::div(
+          class = "fm-done",
+          shiny::h2(class = "fm-none", "No function matches"),
+          shiny::p("Change the search or pick \u201cAll\u201d on the left.")
+        ))
+      }
       if (is.null(fn)) {
         s <- summarise_functions(state())
         return(shiny::div(
@@ -415,19 +511,23 @@ review_server <- function(path, by) {
             s$functions,
             s$four_eyes
           )),
-          shiny::p("Tick \u201cShow verified\u201d to browse all functions.")
+          shiny::p("Pick \u201cAll\u201d on the left to browse all functions.")
         ))
       }
       prev <- previous_version(path, fn, history())
       fb <- feedback()
       fb <- fb[fb$name == fn$name | fb$hash == fn$hash, , drop = FALSE]
-      review_detail(fn, prev, fb, by)
+      t <- trail()
+      back <- if (length(t) > 0) sub(".* ", "", t[[length(t)]])
+      review_detail(fn, prev, fb, by, targets(), back)
     })
   }
 }
 
-# The detail panel for one function.
-review_detail <- function(fn, prev, feedback, by) {
+# The detail panel for one function. `targets` are the functions calls link
+# to (see call_targets()); `back` is the name of the function the reviewer
+# came from by following a call, if any.
+review_detail <- function(fn, prev, feedback, by, targets = NULL, back = NULL) {
   tags <- shiny::tags
   status <- if (fn$verified) {
     tags$span(
@@ -490,7 +590,17 @@ review_detail <- function(fn, prev, feedback, by) {
     )
   }
   old_code <- if (is.null(prev)) NA_character_ else prev$code
+  back_link <- if (!is.null(back)) {
+    tags$a(
+      class = "fm-back",
+      href = "#",
+      title = "Back to the calling function (b)",
+      onclick = "Shiny.setInputValue('back', Date.now(), {priority: 'event'}); return false;",
+      paste0("\u2190 Back to ", back, "()")
+    )
+  }
   tags$div(
+    back_link,
     tags$div(
       class = "fm-fn-head",
       tags$h2(class = "fm-fn-name", paste0(fn$name, "()")),
@@ -514,39 +624,56 @@ review_detail <- function(fn, prev, feedback, by) {
     own,
     notes,
     tags$div(class = "fm-caption", caption),
-    shiny::HTML(diff_html(old_code, fn$code, first_line = fn$line))
+    shiny::HTML(diff_html(
+      old_code,
+      fn$code,
+      first_line = fn$line,
+      targets = targets
+    ))
   )
 }
 
-# Side-by-side diff as an HTML table. Line numbers of the current code are
+# Side-by-side diff as an HTML table, syntax highlighted, with calls to
+# `targets` linked (see highlight.R). Line numbers of the current code are
 # file line numbers (starting at `first_line`) and open the file when clicked.
-diff_html <- function(old, new, first_line = 1L) {
+diff_html <- function(old, new, first_line = 1L, targets = NULL) {
   d <- diff_lines(old, new)
-  esc <- \(x) ifelse(is.na(x), "", html_escape(x))
   new_no <- ifelse(is.na(d$new_line), NA, d$new_line + first_line - 1L)
   only_new <- all(is.na(old))
+  old_tokens <- if (only_new) list() else highlight_tokens(old, targets)
+  new_tokens <- highlight_tokens(new, targets)
+  side <- function(text, line, tokens, mark = NULL, mark_class = NULL) {
+    if (is.na(line)) {
+      return("")
+    }
+    highlight_line(text, tokens[[line]], targets, mark, mark_class)
+  }
+  # Character range of the middle part from inline_change().
+  middle <- \(p) nchar(p[["prefix"]]) + c(1L, nchar(p[["middle"]]))
   rows <- vapply(
     seq_len(nrow(d)),
     function(i) {
       type <- d$type[[i]]
-      old_text <- esc(d$old_text[[i]])
-      new_text <- esc(d$new_text[[i]])
+      old_mark <- new_mark <- NULL
       if (type == "change") {
         parts <- inline_change(d$old_text[[i]], d$new_text[[i]])
-        mark <- \(p, cls) {
-          paste0(
-            html_escape(p[["prefix"]]),
-            "<span class='",
-            cls,
-            "'>",
-            html_escape(p[["middle"]]),
-            "</span>",
-            html_escape(p[["suffix"]])
-          )
-        }
-        old_text <- mark(parts$old, "fm-del-word")
-        new_text <- mark(parts$new, "fm-add-word")
+        old_mark <- middle(parts$old)
+        new_mark <- middle(parts$new)
       }
+      old_text <- side(
+        d$old_text[[i]],
+        d$old_line[[i]],
+        old_tokens,
+        old_mark,
+        "fm-del-word"
+      )
+      new_text <- side(
+        d$new_text[[i]],
+        d$new_line[[i]],
+        new_tokens,
+        new_mark,
+        "fm-add-word"
+      )
       new_cell <- if (is.na(new_no[[i]])) {
         "<td class='fm-no'></td>"
       } else {
@@ -600,9 +727,20 @@ review_js <- "
 document.addEventListener('keydown', function(e) {
   var t = e.target;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT')) return;
+  if (t && t.id === 'search' && e.key === 'Escape') {
+    $(t).val('').trigger('change').blur();
+    return;
+  }
+  var typing = t && (t.tagName === 'TEXTAREA' ||
+    (t.tagName === 'INPUT' && t.type !== 'radio' && t.type !== 'checkbox'));
+  if (typing) return;
   if (document.querySelector('.modal.in, .modal.show')) return;
-  var keys = ['a', 'r', 'n', 'p', 'o', 'u', 'ArrowLeft', 'ArrowRight'];
+  if (e.key === '/') {
+    e.preventDefault();
+    document.getElementById('search').focus();
+    return;
+  }
+  var keys = ['a', 'r', 'n', 'p', 'b', 'o', 'u', 'ArrowLeft', 'ArrowRight'];
   if (keys.indexOf(e.key) === -1) return;
   e.preventDefault();
   Shiny.setInputValue('key', {key: e.key, at: Date.now()}, {priority: 'event'});
@@ -618,7 +756,34 @@ $(document).on('keydown', '#reject_note', function(e) {
     setTimeout(function() { $('#reject_save').click(); }, 50);
   }
 });
+var fmTip = null;
+function fmHideTip() { if (fmTip) fmTip.style.display = 'none'; }
+$(document).on('mouseenter', '.fm-call', function() {
+  if (!fmTip) {
+    fmTip = document.createElement('div');
+    fmTip.className = 'fm-tip';
+    document.body.appendChild(fmTip);
+  }
+  fmTip.innerHTML = this.getAttribute('data-tip');
+  fmTip.style.display = 'block';
+  var r = this.getBoundingClientRect();
+  var left = Math.min(r.left, window.innerWidth - fmTip.offsetWidth - 8);
+  var top = r.bottom + 6;
+  if (top + fmTip.offsetHeight > window.innerHeight - 8) {
+    top = r.top - fmTip.offsetHeight - 6;
+  }
+  fmTip.style.left = Math.max(8, left) + 'px';
+  fmTip.style.top = top + 'px';
+});
+$(document).on('mouseleave', '.fm-call', fmHideTip);
+$(document).on('click', '.fm-call', function(e) {
+  e.preventDefault();
+  fmHideTip();
+  Shiny.setInputValue('goto', this.getAttribute('data-key'),
+    {priority: 'event'});
+});
 $(document).on('shiny:value', function(e) {
+  if (e.name === 'detail') fmHideTip();
   if (e.name === 'queue') {
     setTimeout(function() {
       var el = document.querySelector('.fm-item.fm-current');
@@ -634,7 +799,9 @@ review_css <- "
   --fm-muted: #656d76; --fm-border: #d0d7de; --fm-accent: #3b5bdb;
   --fm-add: #e6ffec; --fm-add-word: #abf2bc; --fm-del: #ffebe9;
   --fm-del-word: #ffb3ad; --fm-ok: #1a7f37; --fm-bad: #cf222e;
-  --fm-todo: #9a6700;
+  --fm-todo: #9a6700; --fm-orange: #bc4c00;
+  --fm-t-kw: #8250df; --fm-t-str: #0a3069; --fm-t-num: #0550ae;
+  --fm-t-com: #6e7781; --fm-t-fn: #24292f; --fm-t-arg: #953800;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -642,7 +809,9 @@ review_css <- "
     --fm-muted: #8d96a0; --fm-border: #30363d; --fm-accent: #6e8efb;
     --fm-add: #12261e; --fm-add-word: #1f6f43; --fm-del: #2d1517;
     --fm-del-word: #8e2a2f; --fm-ok: #3fb950; --fm-bad: #f85149;
-    --fm-todo: #d29922;
+    --fm-todo: #d29922; --fm-orange: #f0883e;
+    --fm-t-kw: #d2a8ff; --fm-t-str: #a5d6ff; --fm-t-num: #79c0ff;
+    --fm-t-com: #8b949e; --fm-t-fn: #e6edf3; --fm-t-arg: #ffa657;
   }
 }
 html, body { height: 100%; margin: 0; background: var(--fm-bg);
@@ -665,8 +834,29 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
 .fm-top-right .checkbox { margin: 0; }
 .fm-reviewer { color: var(--fm-muted); }
 .fm-main { flex: 1; display: flex; min-height: 0; }
-.fm-queue { width: 240px; flex: none; overflow-y: auto;
+.fm-side { width: 260px; flex: none; display: flex; flex-direction: column;
   border-right: 1px solid var(--fm-border); background: var(--fm-panel); }
+.fm-filter { padding: 10px 12px 4px; border-bottom: 1px solid var(--fm-border); }
+.fm-filter .form-group { margin: 0 0 6px; }
+.fm-filter input[type=text] { width: 100%; padding: 4px 8px; font-size: 13px;
+  border: 1px solid var(--fm-border); border-radius: 6px;
+  background: var(--fm-bg); color: var(--fm-text); }
+.fm-filter input[type=text]:focus { outline: none;
+  border-color: var(--fm-accent); }
+.fm-filter .shiny-options-group { display: flex; }
+.fm-filter .radio-inline { flex: 1; margin: 0; padding: 0; font-size: 12px; }
+.fm-filter .radio-inline input { position: absolute; opacity: 0; }
+.fm-filter .radio-inline span { display: block; text-align: center;
+  padding: 3px 0; border: 1px solid var(--fm-border); margin-left: -1px;
+  color: var(--fm-muted); cursor: pointer; }
+.fm-filter .radio-inline:first-child span { border-radius: 6px 0 0 6px;
+  margin-left: 0; }
+.fm-filter .radio-inline:last-child span { border-radius: 0 6px 6px 0; }
+.fm-filter .radio-inline input:checked + span { background: var(--fm-accent);
+  border-color: var(--fm-accent); color: #fff; }
+.fm-filter .radio-inline input:focus-visible + span {
+  outline: 2px solid var(--fm-accent); outline-offset: 1px; }
+.fm-queue { flex: 1; overflow-y: auto; }
 .fm-queue-head { padding: 10px 12px 6px; font-size: 12px;
   text-transform: uppercase; letter-spacing: .05em; color: var(--fm-muted); }
 .fm-queue-empty { padding: 12px; color: var(--fm-muted); }
@@ -677,7 +867,7 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
 .fm-item.fm-current { background: var(--fm-bg);
   border-left-color: var(--fm-accent); font-weight: 600; }
 .fm-dot { width: 8px; height: 8px; border-radius: 50%; flex: none;
-  background: var(--fm-todo); }
+  background: var(--fm-orange); }
 .fm-ok .fm-dot { background: var(--fm-ok); }
 .fm-bad .fm-dot { background: var(--fm-bad); }
 .fm-item-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -740,6 +930,42 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
 .fm-reject:hover { color: var(--fm-bad); }
 .fm-done { padding: 40px; text-align: center; color: var(--fm-muted); }
 .fm-done h2 { color: var(--fm-ok); }
+.fm-done h2.fm-none { color: var(--fm-muted); }
+.fm-back { display: inline-block; margin-bottom: 6px; font-size: 12.5px;
+  color: var(--fm-accent); }
+.fm-t-kw { color: var(--fm-t-kw); }
+.fm-t-str { color: var(--fm-t-str); }
+.fm-t-num { color: var(--fm-t-num); }
+.fm-t-com { color: var(--fm-t-com); font-style: italic; }
+.fm-t-fn { color: var(--fm-t-fn); }
+.fm-t-pkg { color: var(--fm-muted); }
+.fm-t-arg { color: var(--fm-t-arg); }
+.fm-call { cursor: pointer; font-weight: 600; border-radius: 2px;
+  text-decoration: underline dotted; text-underline-offset: 3px; }
+.fm-call:hover { text-decoration-style: solid; }
+.fm-call-ok { color: var(--fm-ok); }
+.fm-call-todo { color: var(--fm-orange); }
+.fm-call-bad { color: var(--fm-bad); }
+.fm-call-ok:hover { background: color-mix(in srgb, var(--fm-ok) 15%, transparent); }
+.fm-call-todo:hover {
+  background: color-mix(in srgb, var(--fm-orange) 15%, transparent); }
+.fm-call-bad:hover {
+  background: color-mix(in srgb, var(--fm-bad) 15%, transparent); }
+.fm-tip { position: fixed; z-index: 2000; display: none; max-width: 460px;
+  padding: 8px 10px; border-radius: 6px; font-size: 12.5px;
+  background: var(--fm-panel); color: var(--fm-text);
+  border: 1px solid var(--fm-border); box-shadow: 0 4px 14px rgba(0,0,0,.18);
+  pointer-events: none; }
+.fm-tip-sig { font: 600 12.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-word; }
+.fm-tip-loc { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--fm-muted); font-size: 11.5px; margin-bottom: 4px; }
+.fm-tip-ok { color: var(--fm-ok); }
+.fm-tip-todo { color: var(--fm-orange); }
+.fm-tip-bad { color: var(--fm-bad); }
+.fm-tip-meta { color: var(--fm-muted); }
+.fm-tip-hint { color: var(--fm-muted); font-size: 11px; margin-top: 4px;
+  font-style: italic; }
 #shiny-notification-panel { top: 44px; bottom: auto; right: 8px; }
 .modal-content { background: var(--fm-panel); color: var(--fm-text); }
 "

@@ -14,6 +14,28 @@ test_that("diff_html shows both sides and escapes code", {
   expect_match(html, "'open_line', 10", fixed = TRUE)
 })
 
+test_that("diff_html highlights code and links calls", {
+  targets <- data.frame(
+    name = "g",
+    key = "R/a.R g",
+    status = "todo",
+    tip = "tip"
+  )
+  html <- diff_html("function() g(1)", "function() g(2)", targets = targets)
+  expect_match(html, "<span class='fm-t-kw'>function</span>", fixed = TRUE)
+  expect_match(html, "fm-call fm-call-todo", fixed = TRUE)
+  expect_match(
+    html,
+    "<span class='fm-t-num fm-add-word'>2</span>",
+    fixed = TRUE
+  )
+  expect_match(
+    html,
+    "<span class='fm-t-num fm-del-word'>1</span>",
+    fixed = TRUE
+  )
+})
+
 test_that("diff_html shows a single column for new functions", {
   html <- diff_html(NA_character_, "function() 1")
   expect_match(html, "fm-single", fixed = TRUE)
@@ -25,7 +47,7 @@ test_that("the wizard approves, skips and goes back", {
   p <- local_review_project()
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = FALSE, show_all = FALSE)
+    session$setInputs(follow = FALSE, show = "todo")
     expect_equal(current()$name, "f")
     session$setInputs(next_fn = 1)
     expect_equal(current()$name, "g")
@@ -45,7 +67,7 @@ test_that("the wizard refuses to approve code that changed on disk", {
   p <- local_review_project()
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = FALSE, show_all = FALSE)
+    session$setInputs(follow = FALSE, show = "todo")
     expect_equal(current()$name, "f")
     writeLines(
       c("f <- function() 2", "g <- function(x) x"),
@@ -62,7 +84,7 @@ test_that("rejecting saves feedback and moves on", {
   p <- local_review_project()
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = FALSE, show_all = FALSE)
+    session$setInputs(follow = FALSE, show = "todo")
     session$setInputs(reject = 1)
     session$setInputs(reject_note = "Needs a test.", reject_save = 1)
     expect_equal(current()$name, "g")
@@ -81,7 +103,7 @@ test_that("keyboard shortcuts and follow mode open the IDE", {
     opened <<- c(opened, paste0(basename(file), ":", line))
   })
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = TRUE, show_all = FALSE)
+    session$setInputs(follow = TRUE, show = "todo")
     session$setInputs(key = list(key = "n"))
     session$setInputs(key = list(key = "o"))
     session$setInputs(open_line = 2)
@@ -89,17 +111,63 @@ test_that("keyboard shortcuts and follow mode open the IDE", {
   expect_equal(opened, c("a.R:1", "a.R:2", "a.R:2", "a.R:2"))
 })
 
-test_that("show_all lists verified functions too", {
+test_that("the wizard shows all functions by default and filters", {
   skip_if_not_installed("shiny")
   p <- local_review_project()
   suppressMessages(furmal_approve("f", by = "Tobias", path = p))
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = FALSE, show_all = FALSE)
-    expect_equal(queue()$name, "g")
-    session$setInputs(show_all = TRUE)
+    session$setInputs(follow = FALSE)
     expect_equal(queue()$name, c("f", "g"))
+    session$setInputs(show = "todo")
+    expect_equal(queue()$name, "g")
+    session$setInputs(show = "verified")
+    expect_equal(queue()$name, "f")
+    session$setInputs(show = "all", search = "G")
+    expect_equal(queue()$name, "g")
     expect_equal(current()$name, "g")
+  })
+})
+
+test_that("approving in the full list moves to the next unverified one", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() 1", "g <- function() 2", "h <- function() 3")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  suppressMessages(furmal_approve("g", by = "Tobias", path = p))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_equal(current()$name, "f")
+    session$setInputs(approve = 1)
+    expect_equal(current()$name, "h")
+    expect_equal(nrow(queue()), 3)
+  })
+})
+
+test_that("clicking a call jumps to the function and back", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() g()", "g <- function() 1")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, show = "all", search = "f")
+    expect_equal(current()$name, "f")
+    expect_match(
+      output$detail$html,
+      "data-key=&#39;R/a.R g&#39;|data-key='R/a.R g'"
+    )
+    session$setInputs(goto = "R/a.R g")
+    expect_equal(current()$name, "g")
+    expect_equal(queue()$name, c("f", "g"))
+    expect_match(output$detail$html, "Back to f()", fixed = TRUE)
+    session$setInputs(key = list(key = "b"))
+    expect_equal(current()$name, "f")
+    session$setInputs(goto = "R/a.R nope")
+    expect_equal(current()$name, "f")
   })
 })
 
@@ -168,13 +236,25 @@ test_that("furmal_review validates its arguments", {
   )
 })
 
+test_that("the wizard says when no function matches the search", {
+  skip_if_not_installed("shiny")
+  p <- local_review_project()
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, show = "all", search = "zzz")
+    expect_null(current())
+    expect_match(output$detail$html, "No function matches", fixed = TRUE)
+    expect_match(output$queue$html, "No matches", fixed = TRUE)
+  })
+})
+
 test_that("the wizard shows a done screen when nothing is left", {
   skip_if_not_installed("shiny")
   p <- local_project(list("R/a.R" = "f <- function() 1"))
   suppressMessages(furmal(p, implementer = "Claude"))
   withr::local_options(furmal.open_file = function(file, line) NULL)
   shiny::testServer(review_server(p, "Tobias"), {
-    session$setInputs(follow = FALSE, show_all = FALSE)
+    session$setInputs(follow = FALSE, show = "todo")
     session$setInputs(approve = 1)
     expect_null(current())
     expect_match(output$detail$html, "Nothing left to review", fixed = TRUE)

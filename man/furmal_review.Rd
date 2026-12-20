@@ -27,10 +27,10 @@ Nothing useful; called for its side effects. Returns when the
 wizard is closed.
 }
 \description{
-Opens a browser-based wizard that walks through the unverified functions
-of a project one by one. For each function it shows the current code side
-by side with the last approved (or last recorded) version, highlights what
-changed, and lets the reviewer
+Opens a browser-based wizard that walks through the functions of a project
+one by one. For each function it shows the current code side by side with
+the last approved (or last recorded) version, highlights what changed, and
+lets the reviewer
 }
 \details{
 \itemize{
@@ -41,16 +41,24 @@ changed, and lets the reviewer
 \item \strong{open} it in RStudio (or Positron) at the right line.
 }
 
+The list on the left shows all functions, only those still to review, or
+only the verified ones, and can be searched by name. In the code, calls to
+other recorded functions are coloured by their status (green verified,
+orange unverified, red rejected): hover over one for its signature and
+status, click it to review that function, and press \code{b} to go back.
+
 The wizard opens in the system web browser, so it can sit on one monitor
 while the IDE shows the code on the other. With "Follow in IDE" switched
 on, the IDE jumps to every function the wizard shows. Click a line number
 of the current code to open the file at that line.
 
 Keyboard shortcuts: \code{a} approve, \code{r} reject, \code{n} / right arrow next,
-\code{p} / left arrow previous, \code{o} open in IDE, \code{u} rescan after edits.
+\code{p} / left arrow previous, \code{b} back to the calling function, \code{o} open in
+IDE, \code{u} rescan after edits, \code{/} search.
 
 Set option \code{furmal.review_follow = FALSE} to start with "Follow in IDE"
-switched off.
+switched off, and option \code{furmal.review_show} to \code{"todo"} or \code{"verified"}
+to start with that list instead of all functions.
 
 Requires the shiny package. Opening files in the IDE uses rstudioapi when
 furmal runs inside RStudio or Positron; elsewhere set option

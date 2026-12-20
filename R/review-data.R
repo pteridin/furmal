@@ -1,8 +1,24 @@
 # Data behind the review wizard.
 
-# The functions to review: unverified ones (or all), in file/line order.
-review_queue <- function(fns, all = FALSE) {
-  keep <- if (all) rep(TRUE, nrow(fns)) else !fns$verified
+# The functions listed in the wizard, in file/line order: all of them, the
+# unverified ones ("todo") or the verified ones, whose name contains `search`
+# (ignoring case).
+review_queue <- function(
+  fns,
+  show = c("all", "todo", "verified"),
+  search = ""
+) {
+  show <- match.arg(show)
+  keep <- switch(
+    show,
+    all = rep(TRUE, nrow(fns)),
+    todo = !fns$verified,
+    verified = fns$verified
+  )
+  search <- trimws(search %||% "")
+  if (nzchar(search)) {
+    keep <- keep & grepl(tolower(search), tolower(fns$name), fixed = TRUE)
+  }
   fns[keep, , drop = FALSE]
 }
 

@@ -1,7 +1,25 @@
-test_that("review_queue lists unverified functions or all", {
+test_that("review_queue filters by status", {
   fns <- data.frame(name = c("f", "g"), verified = c(TRUE, FALSE))
-  expect_equal(review_queue(fns)$name, "g")
-  expect_equal(review_queue(fns, all = TRUE)$name, c("f", "g"))
+  expect_equal(review_queue(fns)$name, c("f", "g"))
+  expect_equal(review_queue(fns, show = "todo")$name, "g")
+  expect_equal(review_queue(fns, show = "verified")$name, "f")
+})
+
+test_that("review_queue searches names, ignoring case", {
+  fns <- data.frame(
+    name = c("read_data", "Write_data", "plot"),
+    verified = c(TRUE, FALSE, FALSE)
+  )
+  expect_equal(
+    review_queue(fns, search = "DATA")$name,
+    c("read_data", "Write_data")
+  )
+  expect_equal(
+    review_queue(fns, show = "todo", search = "_d")$name,
+    "Write_data"
+  )
+  expect_equal(review_queue(fns, search = "  ")$name, fns$name)
+  expect_equal(review_queue(fns, search = "(")$name, character())
 })
 
 test_that("previous_version prefers the last approved version", {

@@ -52,10 +52,15 @@ furmal_prune(keep = 5)        # trim old snapshots
 `furmal_review()` opens a QA wizard in your web browser. Put it on one
 monitor and RStudio on the other:
 
-- the queue on the left lists every unverified function;
+- the list on the left shows all functions, only those to review, or only the
+  verified ones, and can be searched by name (`/`);
 - the main view shows the current code side by side with the last approved
   version, with changed lines and words highlighted (new functions are shown
   on their own);
+- the code is syntax highlighted. Calls to functions furmal records are
+  coloured green (verified), orange (unverified) or red (rejected): hover
+  for their signature and status, click to review that function, and press
+  `b` to go back;
 - **Approve** (`a`) records your approval, **Not OK** (`r`) saves a note for
   the implementer in `.furmal/feedback.yaml`, **Skip** (`n`) and **Back**
   (`p`) move through the queue;
