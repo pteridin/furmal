@@ -9,11 +9,11 @@
 What the package does (one paragraph).
 }
 \author{
-\strong{Maintainer}: Tobias Heidler
+\strong{Maintainer}: Tobias Heidler \email{git.tobias@heidler.ovh}
 
 Authors:
 \itemize{
-  \item Tobias Heidler
+  \item Tobias Heidler \email{git.tobias@heidler.ovh}
 }
 
 }

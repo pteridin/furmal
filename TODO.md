@@ -30,7 +30,7 @@
 
 ## Phase 1: Implementation
 
-- [ ] Task 1: Scanning and hashing (`find_functions()`)
+- [x] Task 1: Scanning and hashing (`find_functions()`)
 - [ ] Task 2: Snapshot files and code archive
 - [ ] Task 3: Users and git blame
 - [ ] Task 4: State building (carry-over) and badge
