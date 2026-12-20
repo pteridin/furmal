@@ -1,4 +1,4 @@
-# A static, shields-style SVG badge: "furmal | 12/15 verified".
+# A static, shields-style SVG badge: "furmally verified | 12/15".
 
 #' A shields-style SVG badge
 #'
@@ -6,11 +6,11 @@
 #'
 #' @param n_verified Number of verified functions.
 #' @param n_total Number of functions.
-#' @returns The SVG as a string, reading "furmal | n/m verified".
+#' @returns The SVG as a string, reading "furmally verified | n/m".
 #' @noRd
 badge_svg <- function(n_verified, n_total) {
-  label <- "furmal"
-  message <- paste0(n_verified, "/", n_total, " verified")
+  label <- "furmally verified"
+  message <- paste0(n_verified, "/", n_total)
   colour <- if (n_total > 0 && n_verified == n_total) {
     "#4c1"
   } else if (n_verified == 0) {

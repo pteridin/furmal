@@ -5,7 +5,13 @@ read_badge <- function(path) {
 test_that("partially verified badge is amber", {
   p <- local_project()
   write_badge(p, 12, 15)
-  expect_match(read_badge(p), "12/15 verified", fixed = TRUE)
+  expect_match(read_badge(p), ">furmally verified</text>", fixed = TRUE)
+  expect_match(read_badge(p), ">12/15</text>", fixed = TRUE)
+  expect_match(
+    read_badge(p),
+    "aria-label=\"furmally verified: 12/15\"",
+    fixed = TRUE
+  )
   expect_match(read_badge(p), "#dfb317", fixed = TRUE)
 })
 

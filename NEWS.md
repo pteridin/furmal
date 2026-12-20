@@ -17,6 +17,7 @@
   `DESCRIPTION` or `encoding` in `.furmal/config.yaml`; invalid bytes give a
   clear error. Files in `.furmal/` are always UTF-8 with LF line endings, and
   `use_furmal()` adds a `.gitattributes` rule to keep them so.
+* The badge now reads "furmally verified | x/y".
 * Recorded code is no longer cut wrongly on lines with multibyte characters.
 * `furmal_check()` checks the state for CI at level `"report"`, `"strict"` or
   `"four-eyes"`.

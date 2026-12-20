@@ -1,4 +1,4 @@
-# furmal
+# furmal <img src="man/figures/logo.svg" align="right" height="139" alt="furmal logo: an orange fur ball with a green verified seal" />
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/pteridin/furmal/actions/workflows/R-CMD-check.yaml/badge.svg?branch=main)](https://github.com/pteridin/furmal/actions/workflows/R-CMD-check.yaml)
