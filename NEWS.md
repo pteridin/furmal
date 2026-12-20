@@ -1,5 +1,7 @@
 # furmal 0.1.0
 
+* New vignette `vignette("furmal")` walks through the whole cycle, and a
+  pkgdown website documents the package.
 * `furmal()` scans the top-level functions in `R/`, hashes their code
   (ignoring whitespace and comments) and records implementer and approval in
   numbered snapshots `.furmal/N.yaml`, with a code archive and a badge.

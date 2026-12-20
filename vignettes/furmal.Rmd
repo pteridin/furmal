@@ -1,0 +1,249 @@
+---
+title: "Getting started with furmal"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with furmal}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+furmal ("function" + "formal verification") keeps a record that every
+function in an R package or project has been checked by a human, preferably
+by someone other than the person who wrote it (the *four-eyes principle*).
+
+This vignette walks through the whole cycle on a small example project:
+recording functions, reviewing and approving them, what happens when code
+changes, checking the state in CI, and keeping the record tidy.
+
+```{r setup}
+library(furmal)
+```
+
+## The idea in one paragraph
+
+Every top-level function in `R/` gets a **hash of its code**. Whitespace
+and comments don't count; every other change does. An **approval belongs to
+that hash**: as long as the code is unchanged, the approval stands, even if
+the function is renamed or moved to another file. As soon as the code
+changes, the function is unverified again until someone reviews the new
+version. The record is plain YAML in a `.furmal/` folder that lives in git
+next to the code, so every approval is part of the project's history.
+
+## Setting up a project
+
+`use_furmal()` sets up a project once: it writes `.furmal/config.yaml`, adds
+`.furmal` to `.Rbuildignore` in packages, keeps `.furmal/` files at LF line
+endings in git, and records the first snapshot.
+
+Here we use a throw-away project in a temporary folder with two functions,
+written by Ada. Normally you would just call `use_furmal()` in your project.
+
+Who implemented a function is taken from `git blame` (the author of most of
+its lines), or else from the current user: option `furmal.user`, else git's
+`user.name`. The demo project has no git repository, so we set the option.
+
+```{r}
+old <- options(furmal.user = "Ada")
+project <- file.path(tempfile("furmal-demo-"))
+dir.create(file.path(project, "R"), recursive = TRUE)
+writeLines(
+  c(
+    "#' Add VAT to a net price",
+    "#' @param net Net price.",
+    "#' @param rate VAT rate.",
+    "#' @returns The gross price.",
+    "add_vat <- function(net, rate = 0.19) {",
+    "  net * (1 + rate)",
+    "}",
+    "",
+    "round_price <- function(x) round(x, 2)"
+  ),
+  file.path(project, "R", "price.R")
+)
+
+use_furmal(project)
+```
+
+## Recording the state
+
+Run `furmal()` whenever functions have changed, and commit `.furmal/`
+together with the code. It writes a new numbered snapshot only when
+something differs from the latest one.
+
+```{r}
+furmal(project)
+```
+
+Each snapshot lists every function with its file, line, hash, implementer
+and approval. The code of every recorded version is kept in
+`.furmal/code/<hash>.R`, so reviewers can see what changed later on.
+
+```{r}
+list.files(file.path(project, ".furmal"), recursive = TRUE)
+```
+
+## Reviewing
+
+### The review wizard
+
+`furmal_review()` opens a review wizard in the web browser (it needs the
+shiny package). Put it on one monitor and your IDE on the other:
+
+- The list on the left shows all functions, those still to review, or the
+  verified ones, and can be searched by name (`/`).
+- For each function you see its **roxygen documentation** (read straight
+  from the source, so internal `@noRd` helpers are covered too) and its
+  code **side by side with the last approved version**, changed lines and
+  words highlighted.
+- Calls to other recorded functions are coloured by status: green
+  verified, orange unverified, red rejected. Hover for their signature and
+  status; click to review that function, and `b` takes you back.
+- **Approve** (`a`) records your approval. **Not OK** (`r`) saves a note
+  for the implementer in `.furmal/feedback.yaml` and leaves the function
+  unverified. **Skip** (`n`) and **Back** (`p`) move through the list.
+- With **Follow in IDE** on, RStudio or Positron jumps to each function as
+  you go; **Open in IDE** (`o`) or a click on a line number opens the file
+  at that line.
+
+```{r, eval = FALSE}
+furmal_review()
+```
+
+### Approving from the console
+
+`furmal_approve()` does the same without the wizard, for one or more
+functions or for a whole file:
+
+```{r}
+furmal_approve("add_vat", by = "Ben", path = project)
+```
+
+Approving your own code works, but furmal warns that it does not count
+under the four-eyes principle:
+
+```{r}
+furmal_approve("round_price", by = "Ada", path = project)
+```
+
+## When code changes
+
+Changing a comment or the layout keeps the approval. Changing the code
+does not:
+
+```{r}
+writeLines(
+  c(
+    "#' Add VAT to a net price (now with a check)",
+    "#' @param net Net price.",
+    "#' @param rate VAT rate.",
+    "#' @returns The gross price.",
+    "add_vat <- function(net, rate = 0.19) {",
+    "  stopifnot(rate >= 0)",
+    "  net * (1 + rate)",
+    "}",
+    "",
+    "round_price <- function(x) round(x, 2)"
+  ),
+  file.path(project, "R", "price.R")
+)
+furmal(project)
+```
+
+`add_vat()` now needs a new review. In the wizard, the reviewer sees the
+version Ben approved on the left and the new code on the right, so only
+the change needs checking.
+
+## Checking in CI
+
+`furmal_check()` computes the current state without writing anything and
+compares it with a level:
+
+- `"report"` prints a summary and never fails;
+- `"strict"` fails if any function is unverified;
+- `"four-eyes"` also fails if a function was approved only by its own
+  implementer.
+
+```{r, error = TRUE}
+furmal_check(project, level = "report")
+furmal_check(project, level = "strict")
+```
+
+The level defaults to `ci_level` in `.furmal/config.yaml`. In GitHub Actions
+a step like this is enough:
+
+```yaml
+- name: furmal check
+  run: Rscript -e 'furmal::furmal_check()'
+```
+
+Combined with a protected `main` branch that requires this check, no
+unreviewed function can be merged. furmal itself does not enforce who may
+approve: trust comes from your git hosting (protected branches, required
+reviews), and the record in git shows who approved what and when.
+
+## Keeping the record tidy
+
+Every approval and every change writes a new snapshot, so `.furmal/` grows
+quickly during active development. Before merging into `main`, prune the
+history to the newest snapshots:
+
+```{r}
+furmal_prune(keep = 2, path = project)
+```
+
+Archived code that the kept snapshots no longer reference is deleted too.
+Older snapshots stay in git history; an approval that exists only in a
+deleted snapshot is not restored if code is changed back to that version.
+
+## Reporting
+
+`furmal_report()` renders a PDF report for clients or auditors with Quarto
+and Typst (it needs the quarto package and the Quarto CLI >= 1.4). The
+`verbose_level` decides how much it shows: `"plain"` is a summary,
+`"intermediate"` adds the table of functions, and `"full"` also includes
+the code and history of every function.
+
+```{r, eval = FALSE}
+furmal_report(verbose_level = "intermediate")
+```
+
+## Badge
+
+`furmal()` also writes `.furmal/badge.svg`, which reads
+"furmally verified | x/y". Add it to your README with
+
+```markdown
+[![furmal](.furmal/badge.svg)](.furmal)
+```
+
+It is a plain file in the repository, so it works for private repositories
+too.
+
+## Encodings and line endings
+
+Source files are read as UTF-8, or in the encoding named by the `Encoding`
+field of `DESCRIPTION`, or by `encoding:` in `.furmal/config.yaml` (which
+wins). Byte order marks and Windows line endings are fine and don't change
+any hash. A file with bytes that are invalid in its encoding stops furmal
+with the file, the line and how to declare the encoding. Everything furmal
+writes to `.furmal/` is UTF-8 with LF line endings on every platform.
+
+## Settings
+
+| Where | Setting | Meaning |
+|---|---|---|
+| `.furmal/config.yaml` | `ci_level` | Default level of `furmal_check()` |
+| `.furmal/config.yaml` | `encoding` | Encoding of the source files |
+| option | `furmal.user` | Your name, for approvals and new snapshots |
+| option | `furmal.review_follow` | Start the wizard with "Follow in IDE" on or off |
+| option | `furmal.review_show` | Start the wizard with `"all"`, `"todo"` or `"verified"` |
+| option | `furmal.open_file` | A `function(file, line)` to open files outside RStudio and Positron |
+
+```{r, include = FALSE}
+options(old)
+unlink(project, recursive = TRUE)
+```

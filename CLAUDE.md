@@ -138,5 +138,9 @@ parentheses before the final period: `* \`fun()\` now does X (#12).`
   `"major"`), tidy the `NEWS.md` heading, commit, then
   `git tag v<version> && git push origin main --tags`. Afterwards
   `usethis::use_dev_version()` to go back to a `.9000` version.
+- `.github/workflows/pkgdown.yaml` — builds the pkgdown site (into `site/`,
+  not `docs/`) on every PR and deploys it to the `gh-pages` branch on pushes
+  to `main` and on releases. Preview locally with
+  `Rscript -e "pkgdown::build_site()"`; never build into `docs/`.
 - Check coverage locally with `Rscript -e "covr::report()"` (or
   `covr::package_coverage()`).

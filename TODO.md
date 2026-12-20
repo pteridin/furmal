@@ -53,6 +53,10 @@
 - [ ] Tobias: first QA pass over furmal's own functions with
       `furmal_review()` (also checks the RStudio jump/focus behaviour)
 
+- [x] Version 0.1.0; CI on Linux (+ R 4.1), macOS/Windows on demand; Air
+      check; prune check on PRs into main; release reports only
+- [x] Coverage 100% locally; vignette; pkgdown site (`site/`, gh-pages)
+
 ## Phase 2: GitHub + CI/CD
 
 - [x] Initial commit on `main` (jj); `dev` bookmark for all further work
@@ -60,6 +64,10 @@
 - [ ] First green R-CMD-check run
 - [ ] Branch protection on `main` requiring `R-CMD-check`
 - [ ] `CODECOV_TOKEN` secret (by Tobias), first tagged test release
+- [ ] GitHub Pages: after the first pkgdown run, Settings > Pages > deploy
+      from branch `gh-pages` (or `usethis::use_pkgdown_github_pages()`);
+      private repos need a paid plan for Pages
+- [ ] Prune `.furmal/` before the first PR into main
 
 ## Done
 

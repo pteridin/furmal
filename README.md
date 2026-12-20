@@ -40,6 +40,8 @@ furmal_report(verbose_level = "intermediate")  # PDF for clients
 furmal_prune(keep = 5)        # trim old snapshots
 ```
 
+See `vignette("furmal")` for a walk through the whole cycle.
+
 ### The review wizard
 
 `furmal_review()` opens a QA wizard in your web browser. Put it on one monitor and RStudio on the other:

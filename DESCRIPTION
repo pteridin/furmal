@@ -17,7 +17,9 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 8.0.0
 Suggests: 
     covr,
+    knitr,
     quarto,
+    rmarkdown,
     rstudioapi,
     shiny,
     testthat (>= 3.0.0),
@@ -29,3 +31,7 @@ Imports:
     yaml
 Depends: 
     R (>= 4.1.0)
+VignetteBuilder: knitr
+URL: https://github.com/pteridin/furmal,
+    https://pteridin.github.io/furmal/
+BugReports: https://github.com/pteridin/furmal/issues

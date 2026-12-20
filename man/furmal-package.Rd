@@ -9,6 +9,15 @@
 
 Keeps a formal record that every function in an R package or project has been checked by a human, preferably by someone other than its author (four-eyes principle). Each top-level function in 'R/' is identified by a hash of its code that ignores whitespace and comments; approvals belong to that hash and are stored in plain YAML snapshots next to the code. Includes a side-by-side review wizard, a configurable check for continuous integration, a badge and a client report rendered with 'Quarto'.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/pteridin/furmal}
+  \item \url{https://pteridin.github.io/furmal/}
+  \item Report bugs at \url{https://github.com/pteridin/furmal/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Tobias Heidler \email{git.tobias@heidler.ovh}
 
