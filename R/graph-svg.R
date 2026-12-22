@@ -20,9 +20,13 @@ graph_svg <- function(graph, selected = NULL, tips = NULL) {
     focus <- c(
       selected,
       upstream(selected, edges),
-      upstream(selected, edges, TRUE)
+      upstream(selected, edges, TRUE),
+      graph$data$from[graph$data$to == selected],
+      graph$data$to[graph$data$from == selected]
     )
   }
+  n_calls <- nrow(edges)
+  edges <- rbind(edges, graph$data[c("from", "to")])
   idx_from <- match(edges$from, nodes$id)
   idx_to <- match(edges$to, nodes$id)
   ok <- !is.na(idx_from) & !is.na(idx_to)
@@ -38,6 +42,7 @@ graph_svg <- function(graph, selected = NULL, tips = NULL) {
       bend <- max(20, abs(x2 - x1) / 2)
       cls <- c(
         "fm-edge",
+        if (k > n_calls) "fm-edge-data",
         if (!nodes$status[[a]] %in% c("validated", "none")) "fm-edge-todo",
         if (
           !is.null(focus) &&
@@ -193,6 +198,12 @@ graph_legend <- function(graph) {
         graph$targets[["validated"]],
         graph$targets[["total"]]
       )
+    )
+  }
+  if (!is.null(graph$data) && nrow(graph$data) > 0) {
+    parts <- c(
+      parts,
+      "<span class='fm-lg fm-lg-data'>- - data passed through a target</span>"
     )
   }
   notice <- if (!is.null(graph$notice)) {

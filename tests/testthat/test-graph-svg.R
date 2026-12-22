@@ -138,3 +138,18 @@ test_that("graph_tips falls back to the status for unknown states", {
   g$nodes$status <- "odd"
   expect_equal(graph_tips(g, NULL)[["tar:x"]], "<b>x</b><br>odd")
 })
+
+test_that("graph_svg draws data links dashed and keeps them in focus", {
+  g <- graph_layout(furmal_graph(
+    graph_fixture(),
+    no_feedback(),
+    fake_pipeline()
+  ))
+  svg <- graph_svg(g, "fn:R/m.R fit_model")
+  expect_match(
+    svg,
+    "class='fm-edge fm-edge-data' data-from='fn:R/m.R clean_data'"
+  )
+  expect_no_match(svg, "class='fm-node [^']*fm-dim'[^>]*R/m.R clean_data'")
+  expect_match(graph_legend(g), "data passed through a target")
+})

@@ -394,3 +394,83 @@ test_that("pipeline_read returns NULL when the configured script is missing", {
   p <- local_project(list("_targets.yaml" = c("main:", "  script: gone.R")))
   expect_null(pipeline_read(p))
 })
+
+test_that("furmal_graph links functions that pass data through a target", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline())
+  expect_equal(
+    g$data,
+    data.frame(
+      from = "fn:R/m.R clean_data",
+      to = "fn:R/m.R fit_model",
+      via = "cleaned"
+    )
+  )
+})
+
+test_that("furmal_graph keeps data links out of calls and statuses", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline(), FALSE)
+  expect_false(has_edge(g, "fn:R/m.R clean_data", "fn:R/m.R fit_model"))
+  expect_equal(node(g, "fn:R/m.R fit_model")$status, "ready")
+})
+
+test_that("furmal_graph has no data links without a pipeline", {
+  g <- furmal_graph(graph_fixture(), no_feedback())
+  expect_equal(nrow(g$data), 0)
+})
+
+data_fixture <- function(commands, env = parent.frame()) {
+  p <- local_project(
+    list(
+      "R/d.R" = c(
+        "make <- function() 1",
+        "use <- function(a, b) b",
+        "wrap <- function(x) x"
+      )
+    ),
+    env = env
+  )
+  pipe <- empty_pipeline()
+  pipe$targets <- data.frame(
+    name = names(commands),
+    type = "stem",
+    command = unname(commands)
+  )
+  data_edges(fixture_state(p), pipe)
+}
+
+test_that("data_edges finds target arguments however they are passed", {
+  commands <- c(
+    x = "make()",
+    positional = "use(1, x)",
+    named = "use(b = x, a = 1)",
+    nested = "use(1, list(x$col))",
+    piped = "x %>% use(1)"
+  )
+  for (cmd in names(commands)[-1]) {
+    e <- data_fixture(commands[c("x", cmd)])
+    expect_equal(e$from, "fn:R/d.R make")
+    expect_equal(e$to, "fn:R/d.R use")
+    expect_equal(e$via, "x")
+  }
+})
+
+test_that("data_edges looks through targets without recorded functions", {
+  e <- data_fixture(c(
+    x = "make()",
+    y = "rbind(x, x)",
+    z = "wrap(y)"
+  ))
+  expect_equal(e$from, "fn:R/d.R make")
+  expect_equal(e$to, "fn:R/d.R wrap")
+  expect_equal(e$via, "y")
+})
+
+test_that("data_edges takes the outermost function of a command as source", {
+  e <- data_fixture(c(x = "wrap(make())", y = "use(1, x)"))
+  expect_equal(e$from, "fn:R/d.R wrap")
+})
+
+test_that("data_edges ignores names that are not target arguments", {
+  e <- data_fixture(c(x = "make()", y = "use(x = 1, b = list()$x)"))
+  expect_equal(nrow(e), 0)
+})

@@ -62,7 +62,9 @@ each is validated once every function it depends on is, and groups made
 by \code{tarchetypes::tar_map()} are folded into one node (click to unfold).
 Functions the pipeline uses that furmal does not record (e.g. defined in
 \verb{_targets.R}) are shown in grey; targets that depend on them never count
-as validated. furmal only reads the pipeline's structure: it never runs
+as validated. A dashed line links a function to one that receives its
+result through a target; the link does not count towards the latter's
+status. furmal only reads the pipeline's structure: it never runs
 or changes it. Click a function to review it, a target to see what it is
 built from; drag to pan, scroll to zoom, double-click to reset the view.
 

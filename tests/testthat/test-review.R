@@ -636,3 +636,12 @@ test_that("chain_note names at most three functions that aren't validated", {
   expect_no_match(html, "d()", fixed = TRUE)
   expect_no_match(html, "unverified", fixed = TRUE)
 })
+
+test_that("data_note names the functions a function receives data from", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline())
+  note <- as.character(data_note("R/m.R fit_model", g$data, NULL))
+  expect_match(note, "Receives data from")
+  expect_match(note, "clean_data()", fixed = TRUE)
+  expect_match(note, "cleaned", fixed = TRUE)
+  expect_null(data_note("R/m.R helper", g$data, NULL))
+})

@@ -64,6 +64,137 @@ call_edges <- function(fns) {
   edges
 }
 
+#' Outermost calls to recorded functions in an expression
+#'
+#' @param expr A parsed expression.
+#' @param names Names of the recorded functions.
+#' @returns A list of calls; calls inside them are not listed separately.
+#' @noRd
+outer_calls <- function(expr, names) {
+  if (!is.call(expr)) {
+    return(list())
+  }
+  if (is.name(expr[[1]]) && as.character(expr[[1]]) %in% names) {
+    return(list(expr))
+  }
+  unlist(lapply(as.list(expr), outer_calls, names = names), recursive = FALSE)
+}
+
+#' All calls to recorded functions in an expression, with their arguments
+#'
+#' A magrittr pipe counts its left side as an argument. (R's own `|>` is
+#' already rewritten by the parser.)
+#'
+#' @param expr A parsed expression.
+#' @param names Names of the recorded functions.
+#' @param piped Expression piped into `expr`, or `NULL`.
+#' @returns A list of `list(fn = , args = )`.
+#' @noRd
+calls_with_args <- function(expr, names, piped = NULL) {
+  if (!is.call(expr)) {
+    return(list())
+  }
+  if (identical(expr[[1]], as.name("%>%"))) {
+    return(c(
+      calls_with_args(expr[[2]], names),
+      calls_with_args(expr[[3]], names, piped = expr[[2]])
+    ))
+  }
+  args <- c(as.list(expr)[-1], if (!is.null(piped)) list(piped))
+  own <- if (is.name(expr[[1]]) && as.character(expr[[1]]) %in% names) {
+    list(list(fn = as.character(expr[[1]]), args = args))
+  }
+  inner <- lapply(args, calls_with_args, names = names)
+  c(own, unlist(inner, recursive = FALSE))
+}
+
+#' Variables an expression reads
+#'
+#' @param expr A parsed expression.
+#' @returns A character vector of names, without function names and the
+#'   element names of `x$name` and `x@name`.
+#' @noRd
+used_vars <- function(expr) {
+  if (is.name(expr)) {
+    return(as.character(expr))
+  }
+  if (!is.call(expr)) {
+    return(character())
+  }
+  if (
+    identical(expr[[1]], as.name("$")) || identical(expr[[1]], as.name("@"))
+  ) {
+    return(used_vars(expr[[2]]))
+  }
+  unlist(lapply(as.list(expr)[-1], used_vars)) %||% character()
+}
+
+#' Data passed between functions through targets
+#'
+#' A function receives data from another when a target command passes it a
+#' target built by that other function. A target whose command calls no
+#' recorded function passes on the data of the targets it uses.
+#'
+#' @param fns Functions table.
+#' @param pipeline A pipeline, from `pipeline_read()`, or `NULL`.
+#' @returns A data.frame with columns `from` (node id of the function building
+#'   the data), `to` (node id of the function receiving it) and `via` (the
+#'   target passed), without self-links, duplicates or pairs where `to`
+#'   already calls `from`.
+#' @noRd
+data_edges <- function(fns, pipeline) {
+  none <- data.frame(from = character(), to = character(), via = character())
+  tg <- pipeline$targets
+  if (is.null(tg) || nrow(tg) == 0) {
+    return(none)
+  }
+  first <- fns[!duplicated(fns$name), , drop = FALSE]
+  fn_id <- stats::setNames(prefix_ids("fn:", fn_key(first)), first$name)
+  exprs <- stats::setNames(
+    lapply(tg$command, function(command) {
+      tryCatch(str2lang(command), error = \(e) NULL)
+    }),
+    tg$name
+  )
+
+  producers <- function(target, seen = character()) {
+    calls <- outer_calls(exprs[[target]], first$name)
+    if (length(calls) > 0) {
+      return(unique(vapply(calls, \(x) as.character(x[[1]]), character(1))))
+    }
+    seen <- c(seen, target)
+    inputs <- setdiff(intersect(used_vars(exprs[[target]]), tg$name), seen)
+    unique(unlist(lapply(inputs, producers, seen = seen)))
+  }
+
+  rows <- list(none)
+  for (target in tg$name) {
+    for (call in calls_with_args(exprs[[target]], first$name)) {
+      vars <- unlist(lapply(call$args, used_vars))
+      for (via in intersect(vars, tg$name)) {
+        from <- producers(via)
+        if (length(from) > 0) {
+          rows <- c(
+            rows,
+            list(data.frame(
+              from = unname(fn_id[from]),
+              to = unname(fn_id[[call$fn]]),
+              via = via
+            ))
+          )
+        }
+      }
+    }
+  }
+  data <- unique(do.call(rbind, rows))
+  calls <- call_edges(fns)
+  called <- paste(prefix_ids("fn:", calls$from), prefix_ids("fn:", calls$to))
+  keep <- data$from != data$to & !paste(data$from, data$to) %in% called
+  data <- data[keep, , drop = FALSE]
+  rownames(data) <- NULL
+  data
+}
+
 #' Prefix strings, keeping empty input empty
 #'
 #' @param prefix A string.
@@ -440,6 +571,8 @@ pipeline_read_child <- function(script = "_targets.R") {
 #'     `"rejected"`, `"unrecorded"` or `"none"` when no function is
 #'     upstream) and `waits_on` (a list of keys, functions only);
 #'   - `edges`: `from`, `to` (node ids; data flows from `from` to `to`);
+#'   - `data`: links between functions passing data through a target, from
+#'     `data_edges()`; they don't count towards any status;
 #'   - `notice`: why the pipeline could not be read, or `NULL`;
 #'   - `targets`: `c(validated = , total = )` counts of targets (groups
 #'     unfolded), or `NULL` without targets.
@@ -478,7 +611,13 @@ furmal_graph <- function(fns, feedback, pipeline = NULL, folded = TRUE) {
   }
   rownames(nodes) <- NULL
   rownames(edges) <- NULL
-  list(nodes = nodes, edges = edges, notice = notice, targets = counts)
+  list(
+    nodes = nodes,
+    edges = edges,
+    data = data_edges(fns, pipeline),
+    notice = notice,
+    targets = counts
+  )
 }
 
 #' Target and unrecorded-function nodes of a pipeline

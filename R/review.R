@@ -32,7 +32,9 @@
 #' by `tarchetypes::tar_map()` are folded into one node (click to unfold).
 #' Functions the pipeline uses that furmal does not record (e.g. defined in
 #' `_targets.R`) are shown in grey; targets that depend on them never count
-#' as validated. furmal only reads the pipeline's structure: it never runs
+#' as validated. A dashed line links a function to one that receives its
+#' result through a target; the link does not count towards the latter's
+#' status. furmal only reads the pipeline's structure: it never runs
 #' or changes it. Click a function to review it, a target to see what it is
 #' built from; drag to pan, scroll to zoom, double-click to reset the view.
 #'
@@ -335,6 +337,7 @@ review_server <- function(path, by) {
       folded <- setdiff(unique(pipe$groups$group), unfolded())
       graph_layout(furmal_graph(state(), feedback(), pipe, folded))
     })
+    inputs <- shiny::reactive(data_edges(state(), pipeline()))
     keys_of <- \(q) paste(q$file, q$name)
     cur_index <- shiny::reactive({
       q <- queue()
@@ -713,7 +716,8 @@ review_server <- function(path, by) {
         targets(),
         back,
         doc,
-        ch[ch$key == keys_of(fn), , drop = FALSE]
+        ch[ch$key == keys_of(fn), , drop = FALSE],
+        data_note(keys_of(fn), inputs(), targets())
       )
     })
   }
@@ -730,6 +734,7 @@ review_server <- function(path, by) {
 #'   call, or `NULL`.
 #' @param doc Roxygen lines of the function, from `docs_read()`.
 #' @param chain Its row of `chain_status()`, or `NULL`.
+#' @param received A note on the data it receives, from `data_note()`.
 #' @returns A Shiny tag.
 #' @noRd
 review_detail <- function(
@@ -740,7 +745,8 @@ review_detail <- function(
   targets = NULL,
   back = NULL,
   doc = character(),
-  chain = NULL
+  chain = NULL,
+  received = NULL
 ) {
   tags <- shiny::tags
   waits <- chain_note(chain, targets)
@@ -838,6 +844,7 @@ review_detail <- function(
     ),
     own,
     waits,
+    received,
     notes,
     shiny::HTML(docs_html(doc, targets)),
     tags$div(class = "fm-caption", caption),
@@ -846,6 +853,48 @@ review_detail <- function(
       fn$code,
       first_line = fn$line,
       targets = targets
+    ))
+  )
+}
+
+#' The data a function receives from others through targets
+#'
+#' @param key Key of the function.
+#' @param data Data links, from `data_edges()`.
+#' @param targets Functions calls link to, from `call_targets()`, or `NULL`.
+#' @returns A Shiny tag linking the functions that build its input, or `NULL`
+#'   without any.
+#' @noRd
+data_note <- function(key, data, targets) {
+  data <- data[data$to == paste0("fn:", key), , drop = FALSE]
+  if (nrow(data) == 0) {
+    return(NULL)
+  }
+  items <- vapply(
+    seq_len(nrow(data)),
+    function(i) {
+      from <- sub("^fn:", "", data$from[[i]])
+      j <- match(from, targets$key)
+      sprintf(
+        "<span class='fm-call fm-call-%s' data-key='%s'%s>%s()</span> (via <code>%s</code>)",
+        if (length(j) == 0 || is.na(j)) "todo" else targets$status[[j]],
+        html_escape(from),
+        if (length(j) == 0 || is.na(j)) {
+          ""
+        } else {
+          sprintf(" data-tip='%s'", html_escape(targets$tip[[j]]))
+        },
+        html_escape(sub(".* ", "", from)),
+        html_escape(data$via[[i]])
+      )
+    },
+    character(1)
+  )
+  shiny::tags$div(
+    class = "fm-note fm-data-note",
+    shiny::HTML(sprintf(
+      "Receives data from %s.",
+      paste(items, collapse = ", ")
     ))
   )
 }
@@ -1401,6 +1450,7 @@ html, body { height: 100%; margin: 0; background: var(--fm-bg);
 .fm-graph { display: block; user-select: none; }
 .fm-edge { fill: none; stroke: var(--fm-border); stroke-width: 1.6; }
 .fm-edge-todo { stroke: var(--fm-orange); stroke-opacity: .55; }
+.fm-edge-data { stroke-dasharray: 5 4; }
 .fm-node { cursor: pointer; }
 .fm-node-box, .fm-node-stack { fill: var(--fm-panel); stroke: var(--fm-border);
   stroke-width: 1.5; }

@@ -1,5 +1,7 @@
 # furmal (development version)
 
+* `furmal_review()` now links, with a dashed line and a note, functions that
+  receive another function's result through a target.
 * `furmal_review()` lists functions upstream first (called functions before
   their callers), suggests the next function whose callees are all
   verified, and says which unverified functions a function still waits on.
