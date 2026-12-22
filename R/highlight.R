@@ -223,11 +223,7 @@ highlight_line <- function(
 #' @noRd
 call_targets <- function(fns, feedback, docs = NULL) {
   fns <- fns[!duplicated(fns$name), , drop = FALSE]
-  status <- ifelse(
-    fns$verified,
-    "ok",
-    ifelse(fns$hash %in% feedback$hash, "bad", "todo")
-  )
+  status <- own_status(fns, feedback)
   tip <- vapply(
     seq_len(nrow(fns)),
     function(i) {

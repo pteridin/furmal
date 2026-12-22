@@ -13,6 +13,23 @@ function(path, by) {
     search <- shiny::reactiveVal("")
     # Keys of the functions a call was followed from, for `b`.
     trail <- shiny::reactiveVal(character())
+    # The pipeline is read (in a separate R process) the first time the
+    # pipeline view is opened, and again on rescan.
+    reader <- getOption("furmal.pipeline_reader", pipeline_read)
+    pipeline <- shiny::reactiveVal(NULL)
+    pipeline_loaded <- FALSE
+    read_pipeline <- function() {
+      pipeline(reader(path))
+      pipeline_loaded <<- TRUE
+    }
+    unfolded <- shiny::reactiveVal(character())
+    # Id of the target shown instead of a function, or NULL.
+    sel_target <- shiny::reactiveVal(NULL)
+    shiny::observeEvent(input$mode, {
+      if (identical(input$mode, "pipeline") && !pipeline_loaded) {
+        read_pipeline()
+      }
+    })
     shiny::observeEvent(input$show, show(input$show))
     shiny::observeEvent(input$search, search(input$search))
 
@@ -21,9 +38,25 @@ function(path, by) {
       history(snapshot_history(path))
       feedback(feedback_read(path))
     }
-    queue <- shiny::reactive(review_queue(state(), show(), search()))
+    rescan <- function() {
+      refresh()
+      if (pipeline_loaded) {
+        read_pipeline()
+      }
+    }
+    edges <- shiny::reactive(call_edges(state()))
+    chain <- shiny::reactive(chain_status(state(), edges(), feedback()))
+    queue <- shiny::reactive(
+      review_queue(state(), show(), search(), review_order(state(), edges()))
+    )
     docs <- shiny::reactive(docs_read(path, state()))
     targets <- shiny::reactive(call_targets(state(), feedback(), docs()))
+    graph <- shiny::reactive({
+      pipe <- pipeline()
+      folded <- setdiff(unique(pipe$groups$group), unfolded())
+      graph_layout(furmal_graph(state(), feedback(), pipe, folded))
+    })
+    inputs <- shiny::reactive(data_edges(state(), pipeline()))
     keys_of <- \(q) paste(q$file, q$name)
     cur_index <- shiny::reactive({
       q <- queue()
@@ -61,13 +94,23 @@ function(path, by) {
       hint(i)
     }
     step <- function(delta) select(cur_index() + delta)
-    # Selects the next unverified item once the current one is done with
-    # (or else the next one); if the current one leaves the queue, the next
-    # one takes its position.
-    advance <- function() {
+    # Selects the next function that is ready for review (everything it
+    # calls validated) once the current one is done with, else the next
+    # unverified one, else the next one. With `approved`, the current one
+    # counts as verified already. If the current one leaves the queue, the
+    # next one takes its position.
+    advance <- function(approved = FALSE) {
       q <- queue()
       i <- cur_index()
-      later <- which(!q$verified & seq_len(nrow(q)) > i)
+      fns <- state()
+      if (approved) {
+        fns$verified[keys_of(fns) == keys_of(q)[[i]]] <- TRUE
+      }
+      ch <- chain_status(fns, edges(), feedback())
+      todo <- !fns$verified[match(keys_of(q), keys_of(fns))]
+      ready <- ch$chain[match(keys_of(q), ch$key)] == "ready"
+      after <- seq_len(nrow(q)) > i
+      later <- c(which(todo & ready & after), which(todo & after))
       nxt <- if (length(later) > 0) later[[1]] else i + 1
       sel(if (nxt <= nrow(q)) keys_of(q)[[nxt]] else NULL)
       hint(i)
@@ -108,7 +151,7 @@ function(path, by) {
 
     approve <- function() {
       fn <- current()
-      if (is.null(fn)) {
+      if (is.null(fn) || !is.null(sel_target())) {
         return()
       }
       fresh <- build_state(path)
@@ -121,7 +164,7 @@ function(path, by) {
         )
         return()
       }
-      advance()
+      advance(approved = TRUE)
       withCallingHandlers(
         approve_rows(path, fresh, row, by),
         warning = function(w) invokeRestart("muffleWarning"),
@@ -137,7 +180,7 @@ function(path, by) {
 
     reject <- function() {
       fn <- current()
-      if (is.null(fn)) {
+      if (is.null(fn) || !is.null(sel_target())) {
         return()
       }
       shiny::showModal(shiny::modalDialog(
@@ -179,18 +222,51 @@ function(path, by) {
 
     shiny::observeEvent(input$approve, approve())
     shiny::observeEvent(input$reject, reject())
-    shiny::observeEvent(input$next_fn, step(1))
-    shiny::observeEvent(input$prev, step(-1))
+    shiny::observeEvent(input$next_fn, {
+      sel_target(NULL)
+      step(1)
+    })
+    shiny::observeEvent(input$prev, {
+      sel_target(NULL)
+      step(-1)
+    })
     shiny::observeEvent(input$open, open_current())
-    shiny::observeEvent(input$rescan, refresh())
-    shiny::observeEvent(input$jump, select(as.integer(input$jump)))
-    shiny::observeEvent(input$goto, goto(as.character(input$goto)))
-    shiny::observeEvent(input$back, go_back())
+    shiny::observeEvent(input$rescan, rescan())
+    shiny::observeEvent(input$jump, {
+      sel_target(NULL)
+      select(as.integer(input$jump))
+    })
+    shiny::observeEvent(input$goto, {
+      sel_target(NULL)
+      goto(as.character(input$goto))
+    })
+    shiny::observeEvent(input$back, {
+      sel_target(NULL)
+      go_back()
+    })
+    shiny::observeEvent(input$target, {
+      id <- as.character(input$target)
+      if (id %in% graph()$nodes$id) {
+        sel_target(id)
+      }
+    })
+    shiny::observeEvent(input$fold, {
+      name <- sub("^grp:", "", as.character(input$fold))
+      u <- unfolded()
+      unfolded(if (name %in% u) setdiff(u, name) else c(u, name))
+      t <- sel_target()
+      if (!is.null(t) && !t %in% graph()$nodes$id) {
+        sel_target(NULL)
+      }
+    })
     shiny::observeEvent(
       input$open_line,
       open_current(as.integer(input$open_line))
     )
     shiny::observeEvent(input$key, {
+      if (input$key$key %in% c("n", "p", "b", "ArrowLeft", "ArrowRight")) {
+        sel_target(NULL)
+      }
       switch(
         input$key$key,
         a = approve(),
@@ -201,7 +277,7 @@ function(path, by) {
         ArrowLeft = step(-1),
         b = go_back(),
         o = open_current(),
-        u = refresh()
+        u = rescan()
       )
     })
     shiny::observeEvent(current_key(), {
@@ -241,6 +317,8 @@ function(path, by) {
         return(shiny::div(class = "fm-queue-empty", msg))
       }
       cur <- cur_index()
+      ch <- chain()
+      q_chain <- ch$chain[match(keys_of(q), ch$key)]
       items <- lapply(seq_len(nrow(q)), function(i) {
         rejected <- q$hash[[i]] %in% fb$hash
         cls <- paste(
@@ -263,6 +341,10 @@ function(path, by) {
           ),
           shiny::span(class = "fm-dot"),
           shiny::span(class = "fm-item-name", q$name[[i]]),
+          shiny::span(
+            class = paste0("fm-chain fm-chain-", q_chain[[i]]),
+            title = chain_titles[[q_chain[[i]]]]
+          ),
           shiny::span(class = "fm-item-file", sub("^R/", "", q$file[[i]]))
         )
       })
@@ -284,7 +366,38 @@ function(path, by) {
       )
     })
 
+    output$graph <- shiny::renderUI({
+      if (!identical(input$mode, "pipeline")) {
+        return(NULL)
+      }
+      g <- graph()
+      selected <- sel_target() %||%
+        (if (!is.null(current_key())) paste0("fn:", current_key()))
+      shiny::HTML(paste0(
+        graph_legend(g),
+        "<div class='fm-graph-scroll'>",
+        graph_svg(g, selected, graph_tips(g, targets())),
+        "</div>"
+      ))
+    })
+
     output$detail <- shiny::renderUI({
+      t <- sel_target()
+      if (!is.null(t)) {
+        g <- graph()
+        html <- target_panel_html(g, t, pipeline(), targets())
+        grp <- g$nodes$group[g$nodes$id == t]
+        fold <- if (length(grp) == 1 && !is.na(grp)) {
+          sprintf(
+            "<a class='fm-back' href='#' onclick=\"Shiny.setInputValue('fold', '%s', {priority: 'event'}); return false;\">Fold %s</a>",
+            html_escape(grp),
+            html_escape(sub("^grp:", "", grp))
+          )
+        } else {
+          ""
+        }
+        return(shiny::HTML(paste0(fold, html)))
+      }
       fn <- current()
       if (is.null(fn) && (nzchar(trimws(search())) || show() != "todo")) {
         return(shiny::div(
@@ -313,7 +426,18 @@ function(path, by) {
       t <- trail()
       back <- if (length(t) > 0) sub(".* ", "", t[[length(t)]])
       doc <- docs()[[keys_of(fn)]]
-      review_detail(fn, prev, fb, by, targets(), back, doc)
+      ch <- chain()
+      review_detail(
+        fn,
+        prev,
+        fb,
+        by,
+        targets(),
+        back,
+        doc,
+        ch[ch$key == keys_of(fn), , drop = FALSE],
+        data_note(keys_of(fn), inputs(), targets())
+      )
     })
   }
 }

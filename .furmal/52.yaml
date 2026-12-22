@@ -1,10 +1,10 @@
-furmal_version: 0.1.0
+furmal_version: 0.1.0.9000
 hash_version: 1
-snapshot: 42
-created_at: '2026-12-20T10:59:48Z'
+snapshot: 52
+created_at: '2026-12-20T14:17:25Z'
 created_by: Tobias Heidler
 summary:
-  functions: 103
+  functions: 130
   verified: 34
   four_eyes: 34
 functions:
@@ -203,14 +203,22 @@ functions:
 - name: read_source
   file: R/encoding.R
   line: 72
-  hash: 026a87c5b422db80de5a5d517903ab721d10623d0f596d7fd5784ebf939d3a80
+  hash: 8feb0ccede144010aa6d9e06f70e05e47322f1b6cc15465d9c47b8d522ee04a0
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: split_raw_lines
+  file: R/encoding.R
+  line: 107
+  hash: f83a78471b1f6985dc181d8bb93aaee7449d6707cbe55f3c302093d5db6451b1
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: encoding_error
   file: R/encoding.R
-  line: 104
+  line: 128
   hash: 8206442f10848d2079f6da39cccbdcc2920d8e494f51a29d59f1b9e7a5afa945
   implementer: Claude
   verified: false
@@ -218,7 +226,7 @@ functions:
   verified_at: ~
 - name: write_utf8
   file: R/encoding.R
-  line: 143
+  line: 167
   hash: 1bf601c8b17c29ea3da8b007425c0ae1080bf0496f5aa6e08e044d6281a72246
   implementer: Claude
   verified: true
@@ -226,7 +234,7 @@ functions:
   verified_at: '2026-12-20T10:42:14Z'
 - name: write_yaml_utf8
   file: R/encoding.R
-  line: 157
+  line: 181
   hash: 67fdec5329524b0493723b8e0c6887476940516488c23fcd32d3397d3450e46b
   implementer: Claude
   verified: true
@@ -288,6 +296,206 @@ functions:
   verified: false
   verified_by: ~
   verified_at: ~
+- name: graph_svg
+  file: R/graph-svg.R
+  line: 14
+  hash: d88ad5c446bbb946fcfd8d6e123d14f783144a915a350532d27b179b10472793
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_node_svg
+  file: R/graph-svg.R
+  line: 96
+  hash: 67768ba97799d586a0e9ad133145f3c84fa9c5195b309c48ce4f9d83418bf767
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_legend
+  file: R/graph-svg.R
+  line: 173
+  hash: 0202d3c7bbe7c8fe4043e36875fcece634a83f1b720f831d82813475a568386a
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: target_panel_html
+  file: R/graph-svg.R
+  line: 230
+  hash: 2ef50f0f57f017c6d16a6204db8e21f41d2dbd70ce0f68752bf214d1e845c409
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_tips
+  file: R/graph-svg.R
+  line: 335
+  hash: 09be39a9b59f0ad34f158b8181c86c93fa9c88f1b2e907893e49c107b8b6303c
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: fn_key
+  file: R/graph.R
+  line: 9
+  hash: eac4661dd05e512b25f7a11184dc031958a75c69d8d306f0f40655168348f830
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: code_calls
+  file: R/graph.R
+  line: 24
+  hash: 1793de08349586008b5a28f8b4f3966e90a32d5208f23c7488875289e9fd7ba5
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: call_edges
+  file: R/graph.R
+  line: 49
+  hash: b53c3959a1021d970b39d597909ffc9ed79eb6eaf63dbf6330da985059ed7861
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: prefix_ids
+  file: R/graph.R
+  line: 73
+  hash: 1c122d4791f7af6bc0d9c2fdb7be60e8acdcb7c3b343fec78e4ad45bb24464b1
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: empty_edges
+  file: R/graph.R
+  line: 81
+  hash: 1a38c1c5da88d9978ba1a8e38d32475e763054c63602f53e695c8c8a445119e1
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: own_status
+  file: R/graph.R
+  line: 92
+  hash: 1787f44dd4e96bcb374ab70439fb3ebcd7df094339a83434f955bc8f4e74a0d2
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_scc
+  file: R/graph.R
+  line: 110
+  hash: a571c43b3f21777a060439a044e41a3cf17844a4a7561e4d337938ca56edae41
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_topo
+  file: R/graph.R
+  line: 166
+  hash: bad2dd01bcf996ab7730e827f3973c4086452ce51fa35c727c3c5b9659f65783
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: chain_status
+  file: R/graph.R
+  line: 204
+  hash: 59b4406a699dff2ca55d6dbfd28d799a83c6c1342f63da425f3bf75d5602258f
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: review_order
+  file: R/graph.R
+  line: 255
+  hash: 27a94fa3a5402add9f517357144248cfab386dc8d3bfa4fb98bb950ea1f8923f
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: empty_pipeline
+  file: R/graph.R
+  line: 272
+  hash: a3c763fdacc60625b79bed903d2459f4b11441bc74f76b0cbe7bd9a63884f596
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: pipeline_read
+  file: R/graph.R
+  line: 307
+  hash: f2d78321e3f6587e05c78ff6b91fdaef4b0d53718889035c18b21f17ccf93107
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: pipeline_read_child
+  file: R/graph.R
+  line: 361
+  hash: 655d132fda8751f54d036f5690a912a886f8ef7a4ff5fbde7ed8188517c8a224
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: furmal_graph
+  file: R/graph.R
+  line: 447
+  hash: 17f70bfbb5f02d551f1e51da10baf4373260da576963984efd5e58a2aea27c34
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: pipeline_graph
+  file: R/graph.R
+  line: 491
+  hash: 6ffb5fca5ab76a20a03f02c36284dbc1358855b315176e1e18e2823353d767aa
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: unrecorded_upstream
+  file: R/graph.R
+  line: 553
+  hash: f56c421710ba520c846e62c50be0c15fd12167172d68f3bad8cf1f431ca0bb1d
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: lineage_status
+  file: R/graph.R
+  line: 577
+  hash: c1ef5f68e5d2d681d59cafc89fc2638ddb208ce44ff258baf2fc47a5e551a96b
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: upstream
+  file: R/graph.R
+  line: 606
+  hash: a50db22d810e19c84083e7bb6df5c325a42c229f2b80580124327bebb3ce922f
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: fold_groups
+  file: R/graph.R
+  line: 627
+  hash: 54cc608bfa586dcb0c4d3bd6260ba616bd5f561e6b13118e40ed1d1b1681cd99
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: graph_layout
+  file: R/graph.R
+  line: 677
+  hash: 06805ede08d3fb2997fe8a279dee289f941330bdbb2dc64a8cd95f7e7433a5d7
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
 - name: highlight_tokens
   file: R/highlight.R
   line: 38
@@ -331,14 +539,14 @@ functions:
 - name: call_targets
   file: R/highlight.R
   line: 224
-  hash: 12664156e02652dd9a59ab1ea55199bd0e3e5cbc9284d986f0e50601e78302ca
+  hash: 97ffff05fc53a1e88b8230155bd68309a1d177cdf8a8f8d6d9fd8ae22454cb09
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: call_tip
   file: R/highlight.R
-  line: 257
+  line: 253
   hash: 8cd867b059d25ab5277341c74d24e1bdc659e674b9ba9ee1d14daa7732f98148
   implementer: Claude
   verified: false
@@ -346,7 +554,7 @@ functions:
   verified_at: ~
 - name: fn_signature
   file: R/highlight.R
-  line: 303
+  line: 299
   hash: b834d8ce874d4226376873a88ff98b1bbf75f01a877994bbb6ce80080fe93210
   implementer: Claude
   verified: false
@@ -354,7 +562,7 @@ functions:
   verified_at: ~
 - name: truncate_text
   file: R/highlight.R
-  line: 359
+  line: 355
   hash: 6ecdcfc82a2ea1caca6871194a021aefcb30053b6131237fd2ec179a6452008b
   implementer: Claude
   verified: false
@@ -474,15 +682,15 @@ functions:
   verified_at: ~
 - name: review_queue
   file: R/review-data.R
-  line: 10
-  hash: 8d91e24f668a0c5ee4a23fd03218ab55e58db489679ffc40705315dfb7e2426e
+  line: 12
+  hash: e36d009a34040419c08640619258033f9ec922c0f959a95fcf7c22f74eacf70d
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: previous_version
   file: R/review-data.R
-  line: 40
+  line: 46
   hash: 51093f6c7286f45e880ce124aea9d7255dfb6df59c1f1e6e7af04892208f8987
   implementer: Claude
   verified: false
@@ -490,7 +698,7 @@ functions:
   verified_at: ~
 - name: open_in_editor
   file: R/review-data.R
-  line: 72
+  line: 78
   hash: c05a665a12448024fb0a409a308990b4ca0b44837126246c9ad902b9b68f1950
   implementer: Claude
   verified: false
@@ -498,7 +706,7 @@ functions:
   verified_at: ~
 - name: furmal_review
   file: R/review.R
-  line: 52
+  line: 72
   hash: 603298c01dfa878168773006656f74e02a42816c3dfaa1910112c2446be41a05
   implementer: Claude
   verified: false
@@ -506,7 +714,7 @@ functions:
   verified_at: ~
 - name: run_app
   file: R/review.R
-  line: 93
+  line: 113
   hash: 26db8709da353c19f9d8c978fe8bb401acde4bffcb1c8f08ead1491cd45f6c84
   implementer: Claude
   verified: false
@@ -514,7 +722,7 @@ functions:
   verified_at: ~
 - name: open_external
   file: R/review.R
-  line: 102
+  line: 122
   hash: 12d981e408ad11be9d56c6a9625d428e20bd806258c27d21e752b013adfe506b
   implementer: Claude
   verified: false
@@ -522,7 +730,7 @@ functions:
   verified_at: ~
 - name: review_app
   file: R/review.R
-  line: 121
+  line: 141
   hash: 737cb760016c4fd11fb4ab70d8885934e89e6bf87f96d96b7e0efa7a90ee8d1c
   implementer: Claude
   verified: false
@@ -530,15 +738,15 @@ functions:
   verified_at: ~
 - name: review_ui
   file: R/review.R
-  line: 131
-  hash: 5c247cf83ac7ec12db5b70c9915a81fae14fcddd68a6ee988b820140c7307a2b
+  line: 151
+  hash: c39e6d8180537a2b8d9c9d40809e52c09b69cd0f810b9ee46c3658a1a4dbb3e4
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: review_show_default
   file: R/review.R
-  line: 232
+  line: 266
   hash: 92850fb7e748b5f47a26cba3fe46455b2472d960fad46d80b179e02b4b6d93b0
   implementer: Claude
   verified: false
@@ -546,23 +754,31 @@ functions:
   verified_at: ~
 - name: review_server
   file: R/review.R
-  line: 246
-  hash: 67dd57250dbe58003716a28dd1720ec3622448f0c9aa37048f010d8d78586b5f
+  line: 280
+  hash: 67806673a636d023a6fad1d3f1dc4219b8d5d2223a42dafd0a91b015e0f6ce94
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: review_detail
   file: R/review.R
-  line: 578
-  hash: 4ca05fe1b1ca2c1575cc7bb9ec9b30cd460deac3e12d71f743b59e9510db373b
+  line: 735
+  hash: 9e4ef8ddab45005b87574804af5f47bc0ca4fb0d3e7bff850d0e906df78d9551
+  implementer: Claude
+  verified: false
+  verified_by: ~
+  verified_at: ~
+- name: chain_note
+  file: R/review.R
+  line: 860
+  hash: 5b22e1b6880cf54125126d93f05a22800714dade343a1f549122cc0cb4b5700c
   implementer: Claude
   verified: false
   verified_by: ~
   verified_at: ~
 - name: diff_html
   file: R/review.R
-  line: 703
+  line: 923
   hash: f89af62bf6a1378e2433d1cd982af15a66fba9fdd59d5b9112f528cadf3af84c
   implementer: Claude
   verified: false
@@ -570,7 +786,7 @@ functions:
   verified_at: ~
 - name: html_escape
   file: R/review.R
-  line: 787
+  line: 1007
   hash: 70d0b7b5aa61bbeac8e05034edc37f2c23f962946aa465073c3851785745e4ac
   implementer: Claude
   verified: false

@@ -16,12 +16,15 @@ Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 8.0.0
 Suggests: 
+    callr,
     covr,
     knitr,
     quarto,
     rmarkdown,
     rstudioapi,
     shiny,
+    tarchetypes,
+    targets,
     testthat (>= 3.0.0),
     withr
 Config/testthat/edition: 3

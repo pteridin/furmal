@@ -77,3 +77,14 @@ test_that("open_in_editor uses rstudioapi inside RStudio", {
   open_in_editor("/proj", "R/a.R", 7)
   expect_equal(seen, list(file = "/proj/R/a.R", line = 7))
 })
+
+test_that("review_queue orders by the review order", {
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() g()", "g <- function() 1")
+  ))
+  fns <- fixture_state(p)
+  q <- review_queue(fns, "all", "", order = review_order(fns, call_edges(fns)))
+  expect_equal(q$name, c("g", "f"))
+  q <- review_queue(fns, "all", "f", order = c(2L, 1L))
+  expect_equal(q$name, "f")
+})

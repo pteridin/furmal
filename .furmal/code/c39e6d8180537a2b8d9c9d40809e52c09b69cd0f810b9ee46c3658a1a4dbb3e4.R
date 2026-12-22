@@ -14,6 +14,16 @@ function(path, by) {
           shiny::span(class = "fm-logo", "furmal"),
           shiny::span(class = "fm-project", basename(path))
         ),
+        shiny::div(
+          class = "fm-mode",
+          shiny::radioButtons(
+            "mode",
+            NULL,
+            choices = c("List" = "list", "Pipeline" = "pipeline"),
+            selected = "list",
+            inline = TRUE
+          )
+        ),
         shiny::uiOutput("progress", class = "fm-progress"),
         shiny::div(
           class = "fm-top-right",
@@ -50,6 +60,10 @@ function(path, by) {
             )
           ),
           shiny::uiOutput("queue", class = "fm-queue")
+        ),
+        shiny::div(
+          class = "fm-graph-pane",
+          shiny::uiOutput("graph", class = "fm-graph-out")
         ),
         shiny::div(
           class = "fm-detail",

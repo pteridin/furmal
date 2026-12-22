@@ -5,9 +5,12 @@ function(
   by,
   targets = NULL,
   back = NULL,
-  doc = character()
+  doc = character(),
+  chain = NULL,
+  received = NULL
 ) {
   tags <- shiny::tags
+  waits <- chain_note(chain, targets)
   status <- if (fn$verified) {
     tags$span(
       class = "fm-badge fm-badge-ok",
@@ -101,6 +104,8 @@ function(
       )
     ),
     own,
+    waits,
+    received,
     notes,
     shiny::HTML(docs_html(doc, targets)),
     tags$div(class = "fm-caption", caption),

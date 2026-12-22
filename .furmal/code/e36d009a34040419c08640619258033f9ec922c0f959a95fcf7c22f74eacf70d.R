@@ -1,9 +1,13 @@
 function(
   fns,
   show = c("all", "todo", "verified"),
-  search = ""
+  search = "",
+  order = NULL
 ) {
   show <- match.arg(show)
+  if (!is.null(order)) {
+    fns <- fns[order, , drop = FALSE]
+  }
   keep <- switch(
     show,
     all = rep(TRUE, nrow(fns)),

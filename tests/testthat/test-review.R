@@ -162,7 +162,7 @@ test_that("clicking a call jumps to the function and back", {
     )
     session$setInputs(goto = "R/a.R g")
     expect_equal(current()$name, "g")
-    expect_equal(queue()$name, c("f", "g"))
+    expect_equal(queue()$name, c("g", "f"))
     expect_match(output$detail$html, "Back to f()", fixed = TRUE)
     session$setInputs(key = list(key = "b"))
     expect_equal(current()$name, "f")
@@ -397,4 +397,251 @@ test_that("diff_html leaves deleted lines without a new line number", {
 test_that("review_app builds a Shiny app", {
   skip_if_not_installed("shiny")
   expect_s3_class(review_app(local_review_project(), "Tobias"), "shiny.appobj")
+})
+
+test_that("the wizard reviews called functions first", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c(
+      "f <- function(x) g(x)",
+      "g <- function(x) h(x)",
+      "h <- function(x) x",
+      "k <- function() 1"
+    )
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_equal(queue()$name, c("h", "g", "f", "k"))
+    expect_equal(current()$name, "h")
+    expect_match(output$queue$html, "fm-chain-ready", fixed = TRUE)
+    session$setInputs(approve = 1)
+    expect_equal(current()$name, "g")
+  })
+})
+
+test_that("approving moves to the next ready function", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c(
+      "f <- function(x) g(x)",
+      "g <- function(x) h(x)",
+      "h <- function(x) x",
+      "k <- function() 1"
+    )
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R g")
+    session$setInputs(approve = 1)
+    # f is next in the queue, but still waits on h; k is ready.
+    expect_equal(current()$name, "k")
+  })
+})
+
+test_that("the detail panel says what a blocked function waits on", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function(x) g(x)", "g <- function(x) x")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R f")
+    expect_match(output$detail$html, "not validated yet", fixed = TRUE)
+    expect_match(output$detail$html, "fm-chain-note", fixed = TRUE)
+    session$setInputs(goto = "R/a.R g")
+    expect_no_match(output$detail$html, "not validated yet", fixed = TRUE)
+  })
+})
+
+test_that("approving a callee validates its waiting caller", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function(x) g(x)", "g <- function(x) x")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  suppressMessages(furmal_approve("f", by = "Tobias", path = p))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE)
+    expect_equal(chain()$chain[chain()$key == "R/a.R f"], "waiting")
+    expect_equal(current()$name, "g")
+    session$setInputs(approve = 1)
+    expect_equal(chain()$chain[chain()$key == "R/a.R f"], "validated")
+  })
+})
+
+pipeline_project <- function(env = parent.frame()) {
+  p <- local_project(
+    list(
+      "R/m.R" = c(
+        "helper <- function(x) x",
+        "clean_data <- function(d) helper(d)",
+        "fit_model <- function(d, method) d"
+      )
+    ),
+    env = env
+  )
+  suppressMessages(furmal(p, implementer = "Claude"))
+  p
+}
+
+local_reader <- function(pipe, env = parent.frame()) {
+  calls <- new.env()
+  calls$n <- 0
+  withr::local_options(
+    furmal.pipeline_reader = function(path) {
+      calls$n <- calls$n + 1
+      pipe
+    },
+    furmal.open_file = function(file, line) NULL,
+    .local_envir = env
+  )
+  calls
+}
+
+test_that("pipeline mode renders the graph and legend", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  calls <- local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "list")
+    expect_equal(calls$n, 0)
+    session$setInputs(mode = "pipeline")
+    html <- output$graph$html
+    expect_match(html, "fm-graph", fixed = TRUE)
+    expect_match(html, "targets 0/6 validated", fixed = TRUE)
+    expect_match(html, "data-id='grp:model'", fixed = TRUE)
+    expect_match(html, "fm-sel", fixed = TRUE)
+    expect_equal(calls$n, 1)
+    session$setInputs(mode = "list")
+    session$setInputs(mode = "pipeline")
+    expect_equal(calls$n, 1)
+  })
+})
+
+test_that("the graph gives targets a tooltip", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    expect_match(
+      output$graph$html,
+      "data-id='tar:raw' data-tip='&lt;b&gt;raw&lt;/b&gt;",
+      fixed = TRUE
+    )
+  })
+})
+
+test_that("clicking a target shows its lineage and pauses approving", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    session$setInputs(target = "tar:cleaned")
+    expect_match(output$detail$html, "clean_data()", fixed = TRUE)
+    expect_match(output$detail$html, "Built from", fixed = TRUE)
+    session$setInputs(approve = 1)
+    expect_false(any(build_state(p)$verified))
+    session$setInputs(goto = "R/m.R helper")
+    expect_match(output$detail$html, "helper()", fixed = TRUE)
+    expect_no_match(output$detail$html, "Built from", fixed = TRUE)
+  })
+})
+
+test_that("clicking a group unfolds and folds it", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    session$setInputs(fold = "grp:model")
+    expect_match(output$graph$html, "data-id='tar:model_lm'", fixed = TRUE)
+    session$setInputs(target = "tar:model_lm")
+    expect_match(output$detail$html, "Fold model", fixed = TRUE)
+    session$setInputs(fold = "grp:model")
+    expect_no_match(output$graph$html, "data-id='tar:model_lm'", fixed = TRUE)
+  })
+})
+
+test_that("pipeline mode shows why the pipeline could not be read", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  local_reader(empty_pipeline("boom"))
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "pipeline")
+    expect_match(output$graph$html, "boom", fixed = TRUE)
+    expect_match(output$graph$html, "fn:R/m.R helper", fixed = TRUE)
+  })
+})
+
+test_that("rescanning reads the pipeline again", {
+  skip_if_not_installed("shiny")
+  p <- pipeline_project()
+  calls <- local_reader(fake_pipeline())
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, mode = "list", rescan = 1)
+    expect_equal(calls$n, 0)
+    session$setInputs(mode = "pipeline")
+    session$setInputs(key = list(key = "u"))
+    expect_equal(calls$n, 2)
+    session$setInputs(approve = 1)
+    expect_equal(calls$n, 2)
+  })
+})
+
+test_that("the UI has the pipeline toggle", {
+  skip_if_not_installed("shiny")
+  ui <- as.character(review_ui("/tmp/project", "Tobias"))
+  expect_match(ui, "Pipeline", fixed = TRUE)
+  expect_match(ui, "fm-graph-pane", fixed = TRUE)
+})
+
+test_that("the back link returns to the calling function", {
+  skip_if_not_installed("shiny")
+  p <- local_project(list(
+    "R/a.R" = c("f <- function() g()", "g <- function() 1")
+  ))
+  suppressMessages(furmal(p, implementer = "Claude"))
+  withr::local_options(furmal.open_file = function(file, line) NULL)
+  shiny::testServer(review_server(p, "Tobias"), {
+    session$setInputs(follow = FALSE, goto = "R/a.R f")
+    session$setInputs(goto = "R/a.R g")
+    session$setInputs(back = 1)
+    expect_equal(current()$name, "f")
+  })
+})
+
+test_that("chain_note links functions it has no tooltip for", {
+  chain <- data.frame(key = "R/a.R f", chain = "blocked")
+  chain$waits_on <- list("R/a.R g")
+  html <- as.character(chain_note(chain, NULL))
+  expect_match(html, "data-key='R/a.R g'>g()</span>", fixed = TRUE)
+  expect_match(html, "once it is.", fixed = TRUE)
+  expect_null(chain_note(NULL, NULL))
+})
+
+test_that("chain_note names at most three functions that aren't validated", {
+  chain <- data.frame(key = "R/a.R f", chain = "waiting")
+  chain$waits_on <- list(paste("R/a.R", c("a", "b", "c", "d", "e")))
+  html <- as.character(chain_note(chain, NULL))
+  expect_match(html, "Calls ", fixed = TRUE)
+  expect_match(html, "not validated yet", fixed = TRUE)
+  expect_match(html, "+2 more", fixed = TRUE)
+  expect_no_match(html, "d()", fixed = TRUE)
+  expect_no_match(html, "unverified", fixed = TRUE)
+})
+
+test_that("data_note names the functions a function receives data from", {
+  g <- furmal_graph(graph_fixture(), no_feedback(), fake_pipeline())
+  note <- as.character(data_note("R/m.R fit_model", g$data, NULL))
+  expect_match(note, "Receives data from")
+  expect_match(note, "clean_data()", fixed = TRUE)
+  expect_match(note, "cleaned", fixed = TRUE)
+  expect_null(data_note("R/m.R helper", g$data, NULL))
 })
