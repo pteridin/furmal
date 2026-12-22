@@ -1,10 +1,7 @@
 # Changelog
 
-## furmal (development version)
+## furmal 0.2.0
 
-- [`furmal_review()`](https://pteridin.github.io/furmal/reference/furmal_review.md)
-  now links, with a dashed line and a note, functions that receive
-  another function’s result through a target.
 - [`furmal_review()`](https://pteridin.github.io/furmal/reference/furmal_review.md)
   lists functions upstream first (called functions before their
   callers), suggests the next function whose callees are all verified,
@@ -14,6 +11,9 @@
   pipeline’s targets with the status of everything they are built from,
   folds `tar_map()` groups, and flags code the pipeline uses that furmal
   does not record. furmal only reads the pipeline, never runs it.
+- [`furmal_review()`](https://pteridin.github.io/furmal/reference/furmal_review.md)
+  now links, with a dashed line and a note, functions that receive
+  another function’s result through a target.
 
 ## furmal 0.1.0
 

@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">furmal</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -33,11 +33,11 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="development version" id="furmal-development-version">furmal (development version)<a class="anchor" aria-label="anchor" href="#furmal-development-version"></a></h2>
+<h2 class="pkg-version" data-toc-text="0.2.0" id="furmal-020">furmal 0.2.0<a class="anchor" aria-label="anchor" href="#furmal-020"></a></h2>
 <ul><li>
-<code><a href="../reference/furmal_review.html">furmal_review()</a></code> now links, with a dashed line and a note, functions that receive another function’s result through a target.</li>
-<li>
 <code><a href="../reference/furmal_review.html">furmal_review()</a></code> lists functions upstream first (called functions before their callers), suggests the next function whose callees are all verified, and says which unverified functions a function still waits on. Its new pipeline view (<code>g</code>) shows how functions call each other as a graph coloured by validation status; in a targets project it adds the pipeline’s targets with the status of everything they are built from, folds <code>tar_map()</code> groups, and flags code the pipeline uses that furmal does not record. furmal only reads the pipeline, never runs it.</li>
+<li>
+<code><a href="../reference/furmal_review.html">furmal_review()</a></code> now links, with a dashed line and a note, functions that receive another function’s result through a target.</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="furmal-010">furmal 0.1.0<a class="anchor" aria-label="anchor" href="#furmal-010"></a></h2>
