@@ -132,6 +132,36 @@ Put it on one monitor and your IDE on the other:
 furmal_review()
 ```
 
+### Pipelines and dependencies
+
+The list is ordered upstream first: a function comes before the
+functions that call it. That is the order validation works in. A
+function is *validated* once it and everything it calls are verified, so
+checking `clean_data()` before the `drop_missing()` it relies on would
+leave the question open.
+
+Press `g` (or pick **Pipeline** at the top) to see this as a graph,
+coloured by status: green validated, orange ready to review, dashed when
+the function still waits on functions it calls. In a
+[targets](https://docs.ropensci.org/targets/) project, a `_targets.R`
+next to `R/`, the graph also shows the targets, each validated once
+every function it depends on is. Groups made by
+[`tarchetypes::tar_map()`](https://docs.ropensci.org/tarchetypes/reference/tar_map.html)
+are folded into one node, and functions the pipeline uses that furmal
+does not record (defined in `_targets.R`, say) are shown in grey: a
+table built on them never counts as validated. furmal only reads the
+pipeline; it never runs it.
+
+``` r
+
+example <- system.file("examples", "pipeline", package = "furmal")
+pipeline <- file.path(tempdir(), "pipeline")
+dir.create(pipeline)
+file.copy(list.files(example, full.names = TRUE), pipeline, recursive = TRUE)
+furmal(pipeline)
+furmal_review(pipeline) # then press g
+```
+
 ### Approving from the console
 
 [`furmal_approve()`](https://pteridin.github.io/furmal/reference/furmal_approve.md)

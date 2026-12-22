@@ -54,7 +54,9 @@ opens a QA wizard in your web browser. Put it on one monitor and RStudio
 on the other:
 
 - the list on the left shows all functions, only those to review, or
-  only the verified ones, and can be searched by name (`/`);
+  only the verified ones, and can be searched by name (`/`). It lists
+  functions upstream first, before the functions that call them, so the
+  next suggestion is one whose callees are already verified;
 - the main view shows the current code side by side with the last
   approved version, with changed lines and words highlighted (new
   functions are shown on their own);
@@ -73,6 +75,33 @@ on the other:
 - **Rescan** (`u`) picks up edits made in the meantime. Code that
   changed after it was shown cannot be approved until it is reviewed
   again.
+
+### Pipelines (targets)
+
+Code is rarely a flat list: functions call functions, and in a
+[targets](https://docs.ropensci.org/targets/) pipeline every result is
+built from them. Press `g` in the wizard (or pick **Pipeline** at the
+top) to see that structure as a graph, laid out in the direction the
+data flows:
+
+- a function is **validated** (green) once it and everything it calls
+  are verified; **ready** (orange) means everything it calls is
+  validated, so review it next; dashed nodes still wait on functions
+  they call, and the wizard names them;
+- in a project with a `_targets.R`, the targets appear next to the
+  functions. A target is validated once every function it depends on is;
+  `tar_map()` groups are folded into one node (`model × 2`), click to
+  unfold;
+- functions the pipeline uses that furmal does not record, such as
+  helpers defined in `_targets.R`, are shown in grey, and the targets
+  built on them can never count as validated. Move them to `R/` to
+  review them;
+- click a function to review it, a target to see its command and what it
+  is built from; drag to pan, scroll to zoom.
+
+furmal only reads the pipeline (`tar_network()`, `tar_manifest()`); it
+never runs or changes it. Try it on the example in
+`system.file("examples", "pipeline", package = "furmal")`.
 
 Run it from the RStudio console. Outside RStudio and Positron, set
 `options(furmal.open_file = function(file, line) ...)` to open files in

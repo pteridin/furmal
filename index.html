@@ -93,7 +93,7 @@
 </h3>
 <p><code><a href="reference/furmal_review.html">furmal_review()</a></code> opens a QA wizard in your web browser. Put it on one monitor and RStudio on the other:</p>
 <ul>
-<li>the list on the left shows all functions, only those to review, or only the verified ones, and can be searched by name (<code>/</code>);</li>
+<li>the list on the left shows all functions, only those to review, or only the verified ones, and can be searched by name (<code>/</code>). It lists functions upstream first, before the functions that call them, so the next suggestion is one whose callees are already verified;</li>
 <li>the main view shows the current code side by side with the last approved version, with changed lines and words highlighted (new functions are shown on their own);</li>
 <li>above the code, the function’s roxygen block (<code>#'</code>) is shown, read from the source file, so internal <code>@noRd</code> helpers are covered too;</li>
 <li>the code is syntax highlighted. Calls to functions furmal records are coloured green (verified), orange (unverified) or red (rejected): hover for their signature and status, click to review that function, and press <code>b</code> to go back;</li>
@@ -103,6 +103,18 @@
 <li>
 <strong>Rescan</strong> (<code>u</code>) picks up edits made in the meantime. Code that changed after it was shown cannot be approved until it is reviewed again.</li>
 </ul>
+</div>
+<div class="section level3">
+<h3 id="pipelines-targets">Pipelines (targets)<a class="anchor" aria-label="anchor" href="#pipelines-targets"></a>
+</h3>
+<p>Code is rarely a flat list: functions call functions, and in a <a href="https://docs.ropensci.org/targets/" class="external-link">targets</a> pipeline every result is built from them. Press <code>g</code> in the wizard (or pick <strong>Pipeline</strong> at the top) to see that structure as a graph, laid out in the direction the data flows:</p>
+<ul>
+<li>a function is <strong>validated</strong> (green) once it and everything it calls are verified; <strong>ready</strong> (orange) means everything it calls is validated, so review it next; dashed nodes still wait on functions they call, and the wizard names them;</li>
+<li>in a project with a <code>_targets.R</code>, the targets appear next to the functions. A target is validated once every function it depends on is; <code>tar_map()</code> groups are folded into one node (<code>model × 2</code>), click to unfold;</li>
+<li>functions the pipeline uses that furmal does not record, such as helpers defined in <code>_targets.R</code>, are shown in grey, and the targets built on them can never count as validated. Move them to <code>R/</code> to review them;</li>
+<li>click a function to review it, a target to see its command and what it is built from; drag to pan, scroll to zoom.</li>
+</ul>
+<p>furmal only reads the pipeline (<code>tar_network()</code>, <code>tar_manifest()</code>); it never runs or changes it. Try it on the example in <code>system.file("examples", "pipeline", package = "furmal")</code>.</p>
 <p>Run it from the RStudio console. Outside RStudio and Positron, set <code>options(furmal.open_file = function(file, line) ...)</code> to open files in your editor.</p>
 </div>
 <div class="section level3">

@@ -60,6 +60,30 @@ verified, orange unverified, red rejected): hover over one for its
 signature and status, click it to review that function, and press `b` to
 go back.
 
+Functions are listed upstream first: functions come before the functions
+that call them, so the next suggestion is always one whose callees are
+already verified. A function counts as *validated* once it and
+everything it calls, directly or indirectly, are verified. You can still
+approve a function before its callees; the wizard then shows what it
+waits on.
+
+The **Pipeline** view (`g`) shows the same structure as a graph,
+coloured by status: validated (green), waiting on its callees (dashed
+green), ready to review (orange), waiting for callees to be checked
+first (dashed orange), rejected (red). In a
+[targets](https://docs.ropensci.org/targets/) project (a `_targets.R`
+next to `R/`) the graph also shows the targets: each is validated once
+every function it depends on is, and groups made by
+[`tarchetypes::tar_map()`](https://docs.ropensci.org/tarchetypes/reference/tar_map.html)
+are folded into one node (click to unfold). Functions the pipeline uses
+that furmal does not record (e.g. defined in `_targets.R`) are shown in
+grey; targets that depend on them never count as validated. A dashed
+line links a function to one that receives its result through a target;
+the link does not count towards the latter's status. furmal only reads
+the pipeline's structure: it never runs or changes it. Click a function
+to review it, a target to see what it is built from; drag to pan, scroll
+to zoom, double-click to reset the view.
+
 The wizard opens in the system web browser, so it can sit on one monitor
 while the IDE shows the code on the other. With "Follow in IDE" switched
 on, the IDE jumps to every function the wizard shows. Click a line
@@ -67,15 +91,16 @@ number of the current code to open the file at that line.
 
 Keyboard shortcuts: `a` approve, `r` reject, `n` / right arrow next, `p`
 / left arrow previous, `b` back to the calling function, `o` open in
-IDE, `u` rescan after edits, `/` search.
+IDE, `u` rescan after edits, `/` search, `g` list or pipeline view.
 
 Set option `furmal.review_follow = FALSE` to start with "Follow in IDE"
 switched off, and option `furmal.review_show` to `"todo"` or
 `"verified"` to start with that list instead of all functions.
 
-Requires the shiny package. Opening files in the IDE uses rstudioapi
-when furmal runs inside RStudio or Positron; elsewhere set option
-`furmal.open_file` to a `function(file, line)`.
+Requires the shiny package; the pipeline of a targets project also needs
+targets and callr. Opening files in the IDE uses rstudioapi when furmal
+runs inside RStudio or Positron; elsewhere set option `furmal.open_file`
+to a `function(file, line)`.
 
 ## Examples
 

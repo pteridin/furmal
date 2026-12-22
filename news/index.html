@@ -34,7 +34,11 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="furmal-development-version">furmal (development version)<a class="anchor" aria-label="anchor" href="#furmal-development-version"></a></h2>
-</div>
+<ul><li>
+<code><a href="../reference/furmal_review.html">furmal_review()</a></code> now links, with a dashed line and a note, functions that receive another function’s result through a target.</li>
+<li>
+<code><a href="../reference/furmal_review.html">furmal_review()</a></code> lists functions upstream first (called functions before their callers), suggests the next function whose callees are all verified, and says which unverified functions a function still waits on. Its new pipeline view (<code>g</code>) shows how functions call each other as a graph coloured by validation status; in a targets project it adds the pipeline’s targets with the status of everything they are built from, folds <code>tar_map()</code> groups, and flags code the pipeline uses that furmal does not record. furmal only reads the pipeline, never runs it.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="furmal-010">furmal 0.1.0<a class="anchor" aria-label="anchor" href="#furmal-010"></a></h2>
 <ul><li>New vignette <code><a href="../articles/furmal.html">vignette("furmal")</a></code> walks through the whole cycle, and a pkgdown website documents the package.</li>

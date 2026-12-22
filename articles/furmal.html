@@ -187,16 +187,44 @@ or a click on a line number opens the file at that line.</li>
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_review.html">furmal_review</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level3">
+<h3 id="pipelines-and-dependencies">Pipelines and dependencies<a class="anchor" aria-label="anchor" href="#pipelines-and-dependencies"></a>
+</h3>
+<p>The list is ordered upstream first: a function comes before the
+functions that call it. That is the order validation works in. A
+function is <em>validated</em> once it and everything it calls are
+verified, so checking <code>clean_data()</code> before the
+<code>drop_missing()</code> it relies on would leave the question
+open.</p>
+<p>Press <code>g</code> (or pick <strong>Pipeline</strong> at the top)
+to see this as a graph, coloured by status: green validated, orange
+ready to review, dashed when the function still waits on functions it
+calls. In a <a href="https://docs.ropensci.org/targets/" class="external-link">targets</a>
+project, a <code>_targets.R</code> next to <code>R/</code>, the graph
+also shows the targets, each validated once every function it depends on
+is. Groups made by <code><a href="https://docs.ropensci.org/tarchetypes/reference/tar_map.html" class="external-link">tarchetypes::tar_map()</a></code> are folded into
+one node, and functions the pipeline uses that furmal does not record
+(defined in <code>_targets.R</code>, say) are shown in grey: a table
+built on them never counts as validated. furmal only reads the pipeline;
+it never runs it.</p>
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">example</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"examples"</span>, <span class="st">"pipeline"</span>, package <span class="op">=</span> <span class="st">"furmal"</span><span class="op">)</span></span>
+<span><span class="va">pipeline</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"pipeline"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/files2.html" class="external-link">dir.create</a></span><span class="op">(</span><span class="va">pipeline</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/files.html" class="external-link">file.copy</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.files.html" class="external-link">list.files</a></span><span class="op">(</span><span class="va">example</span>, full.names <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span>, <span class="va">pipeline</span>, recursive <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/furmal.html">furmal</a></span><span class="op">(</span><span class="va">pipeline</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/furmal_review.html">furmal_review</a></span><span class="op">(</span><span class="va">pipeline</span><span class="op">)</span> <span class="co"># then press g</span></span></code></pre></div>
+</div>
+<div class="section level3">
 <h3 id="approving-from-the-console">Approving from the console<a class="anchor" aria-label="anchor" href="#approving-from-the-console"></a>
 </h3>
 <p><code><a href="../reference/furmal_approve.html">furmal_approve()</a></code> does the same without the wizard, for
 one or more functions or for a whole file:</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_approve.html">furmal_approve</a></span><span class="op">(</span><span class="st">"add_vat"</span>, by <span class="op">=</span> <span class="st">"Ben"</span>, path <span class="op">=</span> <span class="va">project</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Approved by Ben: `add_vat()` (snapshot 2).</span></span></code></pre></div>
 <p>Approving your own code works, but furmal warns that it does not
 count under the four-eyes principle:</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_approve.html">furmal_approve</a></span><span class="op">(</span><span class="st">"round_price"</span>, by <span class="op">=</span> <span class="st">"Ada"</span>, path <span class="op">=</span> <span class="va">project</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Warning: `round_price()` was approved by its implementer (Ada).</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> This does not count under the four-eyes principle.</span></span>
@@ -208,7 +236,7 @@ count under the four-eyes principle:</p>
 </h2>
 <p>Changing a comment or the layout keeps the approval. Changing the
 code does not:</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
 <span>    <span class="st">"#' Add VAT to a net price (now with a check)"</span>,</span>
@@ -246,7 +274,7 @@ writing anything and compares it with a level:</p>
 <code>"four-eyes"</code> also fails if a function was approved only
 by its own implementer.</li>
 </ul>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_check.html">furmal_check</a></span><span class="op">(</span><span class="va">project</span>, level <span class="op">=</span> <span class="st">"report"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #00BBBB;">ℹ</span> furmal (report): 1/2 functions verified, 0 under the four-eyes</span></span>
 <span><span class="co">#&gt; principle.</span></span>
@@ -259,8 +287,8 @@ by its own implementer.</li>
 <p>The level defaults to <code>ci_level</code> in
 <code>.furmal/config.yaml</code>. In GitHub Actions a step like this is
 enough:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> furmal check</span></span>
-<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="at">  </span><span class="fu">run</span><span class="kw">:</span><span class="at"> Rscript -e 'furmal::furmal_check()'</span></span></code></pre></div>
+<div class="sourceCode" id="cb11"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">name</span><span class="kw">:</span><span class="at"> furmal check</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a><span class="at">  </span><span class="fu">run</span><span class="kw">:</span><span class="at"> Rscript -e 'furmal::furmal_check()'</span></span></code></pre></div>
 <p>Combined with a protected <code>main</code> branch that requires this
 check, no unreviewed function can be merged. furmal itself does not
 enforce who may approve: trust comes from your git hosting (protected
@@ -274,7 +302,7 @@ what and when.</p>
 <code>.furmal/</code> grows quickly during active development. Before
 merging into <code>main</code>, prune the history to the newest
 snapshots:</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_prune.html">furmal_prune</a></span><span class="op">(</span>keep <span class="op">=</span> <span class="fl">2</span>, path <span class="op">=</span> <span class="va">project</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Deleted snapshots 1 and 2, and 0 unused code files.</span></span>
 <span><span class="co">#&gt; Warning: Approvals recorded only in deleted snapshots are no longer restored.</span></span>
@@ -293,7 +321,7 @@ Quarto CLI &gt;= 1.4). The <code>verbose_level</code> decides how much
 it shows: <code>"plain"</code> is a summary, <code>"intermediate"</code>
 adds the table of functions, and <code>"full"</code> also includes the
 code and history of every function.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/furmal_report.html">furmal_report</a></span><span class="op">(</span>verbose_level <span class="op">=</span> <span class="st">"intermediate"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
@@ -301,7 +329,7 @@ code and history of every function.</p>
 </h2>
 <p><code><a href="../reference/furmal.html">furmal()</a></code> also writes <code>.furmal/badge.svg</code>,
 which reads “furmally verified | x/y”. Add it to your README with</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="co">[</span><span class="al">![furmal](.furmal/badge.svg)</span><span class="co">](.furmal)</span></span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode markdown"><code class="sourceCode markdown"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a><span class="co">[</span><span class="al">![furmal](.furmal/badge.svg)</span><span class="co">](.furmal)</span></span></code></pre></div>
 <p>It is a plain file in the repository, so it works for private
 repositories too.</p>
 </div>
